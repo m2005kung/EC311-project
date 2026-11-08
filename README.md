@@ -31,11 +31,31 @@ TBD. Fill in after the board and the toolchain are confirmed. Expected steps:
 4. Generate the bitstream and program the board.
 5. If the design talks to a host computer, run the matching script in `host/`.
 
-### Simulation (optional, with Icarus Verilog)
+### Which Tool Should I Use?
+
+| | Windows | Mac | Linux |
+|---|---|---|---|
+| Vivado (build, program the board, simulate) | Yes | **No** | Yes |
+| Icarus Verilog (simulate only) | Yes | Yes | Yes |
+| `make sim` as written | Not by default (no `make`) | Yes | Yes |
+
+- **Windows or Linux:** use Vivado for everything. The Vivado simulator runs the testbenches, so Icarus is optional.
+- **Mac:** use Icarus to write and test Verilog. To build the bitstream and program the board, use Vivado on a Windows or Linux machine (a lab computer, a teammate's laptop, or a virtual machine).
+
+### Simulation with Icarus Verilog (optional)
+
+Mac or Linux:
 
 ```sh
-brew install icarus-verilog    # one time
+brew install icarus-verilog    # one time (Mac); on Linux: sudo apt install iverilog
 make sim TB=tb_example         # compiles src/*.v + testbenches/tb_example.v, then runs it
+```
+
+Windows (install Icarus from https://bleyer.org/icarus/, then run in PowerShell):
+
+```powershell
+iverilog -g2012 -o tb_example.vvp -s tb_example (Get-ChildItem src\*.v).FullName testbenches\tb_example.v
+vvp tb_example.vvp
 ```
 
 ## Code Structure
