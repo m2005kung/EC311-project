@@ -1,0 +1,39 @@
+# macOS
+.DS_Store
+
+# Vivado project and generated files
+*.cache/
+*.hw/
+*.ip_user_files/
+*.runs/
+*.sim/
+*.gen/
+*.srcs/
+*.xpr
+*.jou
+*.log
+*.str
+*.wdb
+*.pb
+*.bit
+*.ltx
+.Xil/
+vivado*.backup.*
+webtalk*
+usage_statistics_webtalk.*
+xsim.dir/
+
+# Simulation output
+build/
+*.vcd
+*.fst
+*.vvp
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Large or raw data (commit small sample files only)
+host/data/raw/
