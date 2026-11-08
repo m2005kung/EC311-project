@@ -8,10 +8,11 @@ FPGA final project for EC 311 (Introduction to Digital Logic Design), Fall 2026.
 
 | Name | GitHub |
 |---|---|
-| TBD | TBD |
-| TBD | TBD |
-| TBD | TBD |
-| TBD | TBD |
+| Caleb | |
+| Dylan | [dsharma21](https://github.com/dsharma21) |
+| Lincoln | [lincnchn](https://github.com/lincnchn) |
+| Matthew | [m2005kung](https://github.com/m2005kung) |
+| Radomir | [radomir-bu](https://github.com/radomir-bu) |
 
 ## Demo Video
 
