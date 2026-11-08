@@ -1,4 +1,4 @@
-# EC311 Final Project
+# EC311 FPGA Project
 
 > **Status:** the team has not picked the final project yet. See [docs/project-options.md](docs/project-options.md) for the two candidates.
 
