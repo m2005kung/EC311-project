@@ -65,7 +65,31 @@ A Python script on the host computer sends price data to the board over UART. Th
 | `vga_*` | Screen output: clock, prices, portfolio |
 | `seven_seg` | Optional clock output on the 7-segment display |
 | `debounce` | Clean button inputs |
+| `strategy` | Stretch goal: automatic buy and sell signals (see below) |
 | `host/` Python script | Reads price data and sends it over UART |
+
+## Stretch Goal: Automated Trading
+
+Start this only after the core features work (clock, UART, prices, portfolio, VGA).
+
+**Strategy: moving-average crossover.**
+
+1. Keep two running averages of the price: a short one (for example, the last 8 prices) and a long one (the last 32).
+2. When the short average goes above the long average, buy.
+3. When the short average goes below the long average, sell.
+
+**Hardware design:**
+
+- Each average is a running sum over a shift register. The window sizes are powers of 2, so the divide is a bit shift.
+- Comparators and a small state machine make the buy and sell decisions.
+- The `strategy` module sends the same buy and sell pulses as the buttons. The `portfolio` module and its trade validation stay the same.
+- A board switch selects manual or automatic mode. The screen shows the last automatic action.
+
+**Demo:** run the strategy and buy-and-hold on the same historical data, and compare the profit or loss of each.
+
+**Testing:** historical data is fixed, so a testbench can check that each trade happens at the expected time.
+
+**Out of scope:** more than one strategy, and machine learning. The prices arrive about one time each second, so present this as a hardware trading strategy, not as high-frequency trading.
 
 ## Design Decisions
 
@@ -78,7 +102,7 @@ A Python script on the host computer sends price data to the board over UART. Th
 - **Data source:** which free source gives per-second prices? Some free sources give only one price every 30 to 60 seconds.
 - **Stream reliability:** a continuous stream from Python can stall or lose sync during a demo. Plan: send fixed-size packets that start with a marker byte, so the receiver can find the next packet after an error. Send at a fixed rate, so the buffer does not overflow.
 - **Screen layout:** decide if all the data fits on one screen, or if the views must alternate.
-- **Automatic trading:** if the design adds an algorithm that trades by itself, define its buy and sell rule first. This part is the least defined.
+- **Automatic trading:** the stretch goal above defines one rule. Confirm the window sizes after the data rate is known.
 - **Scope:** keep most of the work in the Verilog logic, not in the data handling.
 
 ## Alternative Considered
