@@ -1,8 +1,6 @@
 # EC311 FPGA Project
 
-> **Status:** the team has not picked the final project yet. See [docs/project-options.md](docs/project-options.md) for the two candidates.
-
-FPGA final project for EC 311 (Introduction to Digital Logic Design), Fall 2026.
+**Wall Street Trading Clock and Market Dashboard.** FPGA final project for EC 311 (Introduction to Digital Logic Design), Fall 2026.
 
 ## Team Members
 
@@ -20,7 +18,11 @@ TBD. Add the link here before the final deadline (12/9 midnight). The course pos
 
 ## Project Overview
 
-TBD. Write what the design does, and give one example of real-life use.
+A New York market clock and a paper-trading game on the FPGA. The board shows the time, the market status, and prices for the S&P 500, NASDAQ, and Dow Jones. The user buys, sells, or holds with the board controls. The board tracks cash, holdings, portfolio value, and profit or loss as prices change. A Python script on the host computer sends price data to the board over UART.
+
+Full plan, feature list, and open questions: [docs/project-overview.md](docs/project-overview.md)
+
+TBD. Add one example of real-life use (the presentation needs one too).
 
 ## How to Run
 
@@ -69,7 +71,7 @@ vvp tb_example.vvp
 ├── testbenches/       # all Verilog testbenches
 ├── constraints/       # all constraint files (.xdc)
 ├── host/              # scripts that run on the host computer (Python)
-└── docs/              # course requirements, project options, notes
+└── docs/              # project overview, course requirements, notes
 ```
 
 TBD. When the modules exist, add a table here: module name, file, and what it does.
