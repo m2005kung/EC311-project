@@ -13,6 +13,7 @@ check-tb:
 sim: check-tb
 	@mkdir -p $(BUILD)
 	iverilog -g2012 -Wall -o $(BUILD)/$(TB).vvp -s $(TB) $(SRC) testbenches/$(TB).v
+	@cp src/*.mem $(BUILD)/ 2>/dev/null || true
 	cd $(BUILD) && vvp $(TB).vvp
 
 wave: sim

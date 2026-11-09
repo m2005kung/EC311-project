@@ -74,7 +74,30 @@ vvp tb_example.vvp
 └── docs/              # project overview, course requirements, notes
 ```
 
-TBD. When the modules exist, add a table here: module name, file, and what it does.
+Block diagram, packet format, and board controls: [docs/architecture.md](docs/architecture.md)
+
+| Module | What it does |
+|---|---|
+| `top` | Connects every module to the board pins |
+| `tick_gen` | 1 Hz tick (and the 60 Hz demo tick) |
+| `debounce` | Cleans the button inputs |
+| `clock` | Eastern time and day of the week |
+| `market_status` | Market state and the countdown to the open or close |
+| `uart_rx` | Receives bytes from the host computer |
+| `packet_parser` | Turns bytes into price and time packets |
+| `price_store` | Latest price of each index; frozen while the market is closed |
+| `ui_ctrl` | Index select, quantity presets, manual or automatic trades |
+| `portfolio` | Cash, holdings, and trade validation |
+| `portfolio_value` | Total value and profit/loss |
+| `strategy` | Stretch goal: automatic moving-average trades |
+| `bin_to_bcd` | Binary to decimal digits for the displays |
+| `seven_seg` | 7-segment display driver |
+| `vga_sync` | 640x480 VGA timing |
+| `vga_text` | Draws the 80 x 30 text grid |
+| `font_rom` | Character bitmaps |
+| `screen_layout` | What text goes where on the screen |
+
+Each module is in `src/<module>.v`, and its testbench is `testbenches/tb_<module>.v`. The constraint file is `constraints/nexys_a7.xdc`.
 
 ## Other Notes
 
