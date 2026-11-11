@@ -101,6 +101,7 @@ Each module is in `src/<module>.v`, and its testbench is `testbenches/tb_<module
 
 ## Other Notes
 
+- Downloading price data for the demo: [host/README.md](host/README.md)
 - Course requirements and deadlines: [docs/requirements.md](docs/requirements.md)
 - How the team works in this repo: [CONTRIBUTING.md](CONTRIBUTING.md)
 - If the project uses material from the course YouTube page, say so clearly here.
