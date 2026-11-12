@@ -89,7 +89,15 @@ module tb_uart_rx;
         check(byte_count, 4, "four bytes in total");
         check(last_byte, 8'hFF, "byte 0xFF");
 
-        // TODO: a short low glitch on rx (less than half a bit) must not start a byte.
+        // A short low glitch on rx (less than half a bit) must not start a byte
+        rx = 0; repeat (CLKS_PER_BIT / 2 - 2) @(posedge clk);
+        rx = 1; repeat (CLKS_PER_BIT * 12) @(posedge clk);
+        check(byte_count, 4, "glitch ignored");
+
+        send_byte(8'h5A);
+        repeat (5) @(posedge clk);
+        check(byte_count, 5, "byte after the glitch");
+        check(last_byte, 8'h5A, "byte 0x5A");
 
         finish;
     end

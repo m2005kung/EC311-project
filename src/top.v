@@ -55,7 +55,8 @@ module top #(
     // ------------------------------------------------------------------
     // Reset: synchronize the active-low button to an active-high reset
     // ------------------------------------------------------------------
-    reg [1:0] rst_sync;
+    // Starts at 11, so the design also resets itself once after programming
+    reg [1:0] rst_sync = 2'b11;
     always @(posedge clk) rst_sync <= {rst_sync[0], ~cpu_rst_n};
     wire rst = rst_sync[1];
 
@@ -91,26 +92,28 @@ module top #(
     wire tick_1hz;
     wire tick_fast;
 
-    tick_gen #(.CLK_FREQ(CLK_FREQ), .TICK_FREQ(1)) u_tick_1hz (
-        .clk (clk),
-        .rst (rst),
-        .tick(tick_1hz)
-    );
-
-    tick_gen #(.CLK_FREQ(CLK_FREQ), .TICK_FREQ(FAST_FACTOR)) u_tick_fast (
-        .clk (clk),
-        .rst (rst),
-        .tick(tick_fast)
-    );
-
-    wire sec_tick = sw[13] ? tick_fast : tick_1hz;
-
     // Time sync from the host (packet_parser, below)
     wire       time_valid;
     wire [4:0] time_hh;
     wire [5:0] time_mm;
     wire [5:0] time_ss;
     wire [2:0] time_weekday;
+
+    // A time sync from the host restarts the tick counters, so the next
+    // tick comes one full second after the sync (no drift between the two).
+    tick_gen #(.CLK_FREQ(CLK_FREQ), .TICK_FREQ(1)) u_tick_1hz (
+        .clk (clk),
+        .rst (rst | time_valid),
+        .tick(tick_1hz)
+    );
+
+    tick_gen #(.CLK_FREQ(CLK_FREQ), .TICK_FREQ(FAST_FACTOR)) u_tick_fast (
+        .clk (clk),
+        .rst (rst | time_valid),
+        .tick(tick_fast)
+    );
+
+    wire sec_tick = sw[13] ? tick_fast : tick_1hz;
 
     wire [4:0] hh;
     wire [5:0] mm;

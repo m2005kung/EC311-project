@@ -14,18 +14,12 @@ module font_rom (
 
     reg [7:0] rom [0:4095];
 
-    // TODO: fill the ROM with a font. Two ways:
-    //   a. $readmemh("font_8x16.mem", rom); in the initial block. Put the file
-    //      in src/ and add it to Vivado as a design source (make sim copies
-    //      src/*.mem to build/). Free 8x16 fonts exist (for example, the IBM
-    //      VGA font, which is public domain).
-    //   b. In the initial block, set rom[] only for the characters the screen
-    //      uses (0-9, A-Z, and a few symbols such as $ . : % + - >).
-    // Keep the rom array either way: tb_vga_text writes into it.
-    integer k;
+    // ---------- Font data ----------
+    // src/font_8x16.mem is made by host/make_font.py (edit the drawings there).
+    // In Vivado, add font_8x16.mem as a design source next to this file.
+    // make sim copies src/*.mem to build/. tb_vga_text writes into rom directly.
     initial begin
-        for (k = 0; k < 4096; k = k + 1)
-            rom[k] = 8'h00;
+        $readmemh("font_8x16.mem", rom);
     end
 
     always @(posedge clk) begin

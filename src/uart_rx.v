@@ -31,7 +31,9 @@ module uart_rx #(
     reg [2:0]       bit_index;
     reg [7:0]       shift;
 
-    // TODO: write the state machine. Use rx_sync[1], not rx.
+    wire rx_s = rx_sync[1];     // rx after the synchronizer
+
+    // ---------- Receive state machine ----------
     always @(posedge clk) begin
         if (rst) begin
             rx_sync   <= 2'b11;
@@ -45,10 +47,41 @@ module uart_rx #(
             rx_sync <= {rx_sync[0], rx};
             valid   <= 1'b0;
             case (state)
-                S_IDLE:  ; // TODO
-                S_START: ; // TODO
-                S_DATA:  ; // TODO
-                S_STOP:  ; // TODO
+                S_IDLE: begin
+                    clk_count <= 0;
+                    if (!rx_s)                              // falling edge: start bit
+                        state <= S_START;
+                end
+                S_START: begin
+                    if (clk_count == CLKS_PER_BIT / 2 - 1) begin
+                        clk_count <= 0;
+                        bit_index <= 3'd0;
+                        state     <= rx_s ? S_IDLE : S_DATA; // still high -> only a glitch
+                    end else
+                        clk_count <= clk_count + 1'b1;
+                end
+                S_DATA: begin
+                    if (clk_count == CLKS_PER_BIT - 1) begin  // middle of a data bit
+                        clk_count <= 0;
+                        shift     <= {rx_s, shift[7:1]};       // LSB arrives first
+                        if (bit_index == 3'd7)
+                            state <= S_STOP;
+                        else
+                            bit_index <= bit_index + 1'b1;
+                    end else
+                        clk_count <= clk_count + 1'b1;
+                end
+                S_STOP: begin
+                    if (clk_count == CLKS_PER_BIT - 1) begin  // middle of the stop bit
+                        clk_count <= 0;
+                        state     <= S_IDLE;
+                        if (rx_s) begin                        // good stop bit: keep the byte
+                            data  <= shift;
+                            valid <= 1'b1;
+                        end                                    // bad stop bit: drop it
+                    end else
+                        clk_count <= clk_count + 1'b1;
+                end
             endcase
         end
     end

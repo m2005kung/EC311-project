@@ -51,9 +51,12 @@ module vga_text #(
         .data(font_bits)
     );
 
-    // TODO: on pixel_tick, set rgb from font_bits[7 - x[2:0]], video_on,
+    // ---------- Pixel color ----------
+    // On pixel_tick, set rgb from font_bits[7 - x[2:0]], video_on,
     //   char_color, and BG_COLOR (black when video_on is 0), and copy
     //   hsync_in / vsync_in to hsync_out / vsync_out.
+    wire pixel_on = font_bits[3'd7 - x[2:0]];   // bit 7 is the leftmost pixel
+
     always @(posedge clk) begin
         if (rst) begin
             hsync_out <= 1'b1;
@@ -62,7 +65,8 @@ module vga_text #(
         end else if (pixel_tick) begin
             hsync_out <= hsync_in;
             vsync_out <= vsync_in;
-            rgb       <= 12'h000;  // TODO
+            rgb       <= !video_on ? 12'h000 :
+                         pixel_on  ? char_color : BG_COLOR;
         end
     end
 

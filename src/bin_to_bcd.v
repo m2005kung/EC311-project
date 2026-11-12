@@ -13,20 +13,28 @@ module bin_to_bcd #(
     parameter DIGITS = 10
 ) (
     input  wire [BIN_W-1:0]    bin,
-    output reg  [4*DIGITS-1:0] bcd
+    output wire [4*DIGITS-1:0] bcd
 );
 
-    // TODO: double dabble.
+    // Double dabble:
     //   Start with bcd = 0. For each input bit, from the MSB to the LSB:
     //     1. Add 3 to each BCD digit that is 5 or more.
     //     2. Shift bcd left by one and put the input bit in bcd[0].
-    integer i;
-    always @* begin
-        bcd = 0;
-        for (i = BIN_W - 1; i >= 0; i = i - 1) begin
-            // TODO: step 1 (add 3 to each digit that is 5 or more)
-            bcd = {bcd[4*DIGITS-2:0], bin[i]};  // step 2
+    // A function plus assign (not always @*), so the output is right from
+    // time 0 in simulation too.
+    function [4*DIGITS-1:0] dabble(input [BIN_W-1:0] b);
+        integer i, j;
+        begin
+            dabble = 0;
+            for (i = BIN_W - 1; i >= 0; i = i - 1) begin
+                for (j = 0; j < DIGITS; j = j + 1)              // step 1
+                    if (dabble[4*j +: 4] >= 4'd5)
+                        dabble[4*j +: 4] = dabble[4*j +: 4] + 4'd3;
+                dabble = {dabble[4*DIGITS-2:0], b[i]};          // step 2
+            end
         end
-    end
+    endfunction
+
+    assign bcd = dabble(bin);
 
 endmodule

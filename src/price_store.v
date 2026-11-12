@@ -36,7 +36,6 @@ module price_store #(
         end
     endgenerate
 
-    // TODO:
     //   On price_valid, when freeze is low and price_index < NUM_INDEXES:
     //   store price_cents in price[price_index], pulse price_update,
     //   and set update_index.
@@ -49,7 +48,11 @@ module price_store #(
             update_index <= 2'd0;
         end else begin
             price_update <= 1'b0;
-            // TODO
+            if (price_valid && !freeze && price_index < NUM_INDEXES) begin
+                price[price_index] <= price_cents;
+                price_update       <= 1'b1;
+                update_index       <= price_index;
+            end
         end
     end
 

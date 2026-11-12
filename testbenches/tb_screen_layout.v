@@ -105,7 +105,28 @@ module tb_screen_layout;
         char_row = 29; char_col = 79; #1;
         check(char_code, 8'h20, "bottom-right cell is a space");
 
-        // TODO: check a price, the cash, and the P/L sign when the layout is done.
+        read_text(3, 20, 3);
+        check(line[8*3-1:0] == "MON", 1, "weekday");
+
+        read_text(4, 0, 40);
+        check(line[8*40-1:0] == "MARKET: OPEN          CLOSES IN 06:28:55", 1, "market row");
+
+        // Prices, right-aligned in columns 18-31
+        read_text(8, 18, 14);
+        check(line[8*14-1:0] == "     $6,012.34", 1, "price 0");
+        read_text(9, 18, 14);
+        check(line[8*14-1:0] == "    $20,101.50", 1, "price 1");
+        read_text(10, 2, 30);
+        check(line[8*30-1:0] == "DIA  DOW JONES      $45,210.00", 1, "index 2 row");
+
+        // Closed market: label changes, small price keeps one dollars digit
+        market_state = 0; prices_flat[31:0] = 32'd5;
+        read_text(4, 8, 32);
+        check(line[8*32-1:0] == "CLOSED        OPENS IN  06:28:55", 1, "closed row");
+        read_text(8, 18, 14);
+        check(line[8*14-1:0] == "         $0.05", 1, "price under $1");
+
+        // TODO: check the cash and the P/L sign when the portfolio rows are done.
 
         finish;
     end

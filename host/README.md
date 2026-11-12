@@ -5,7 +5,8 @@ Python scripts that run on the laptop connected to the board.
 | Script | What it does |
 |---|---|
 | `fetch_prices.py` | Downloads one trading day (or several) of one-second prices and saves them as CSV files |
-| *(next)* replay script | Reads a CSV and sends the prices to the board over UART |
+| `replay.py` | Sends a downloaded day to the board over the USB cable, one second at a time |
+| `make_font.py` | Makes `src/font_8x16.mem`, the character shapes on the VGA screen |
 
 ## Downloading Price Data
 
@@ -86,6 +87,65 @@ time_et,spy_cents,qqq_cents,dia_cents
 - Prices are **whole cents**, the same format the UART packet uses (32-bit cents, see [docs/architecture.md](../docs/architecture.md)). `50512` means $505.12.
 - The column order is the board's index order: 0, 1, 2.
 - Each row has the price of the last trade in that second. If nothing traded in a second, the row repeats the previous price. Before the first trade of the day, the rows use the first trade's price.
+
+## Sending Data to the Board
+
+`replay.py` reads a CSV from `host/data/` and sends it to the FPGA over the USB cable (the same cable that programs the board). Each second it sends:
+
+1. A **time-sync packet**, so the board's New York clock shows the time of the data.
+2. One **price packet** for each index: SPY, QQQ, then DIA.
+
+The packet format is in [docs/architecture.md](../docs/architecture.md#uart-packet-format).
+
+### One-time setup
+
+```sh
+pip install pyserial
+```
+
+### Find the port
+
+Program the board, leave the USB cable plugged in, then run:
+
+```sh
+python3 host/replay.py --list-ports
+```
+
+The board shows up as two ports for one cable. The UART is usually the second one:
+- **Mac:** `/dev/tty.usbserial-XXXXXXXXB` (the name that ends in B)
+- **Windows:** `COM3`, `COM4`, or similar (check Device Manager if you are not sure)
+- **Linux:** `/dev/ttyUSB1`
+
+### Run it
+
+```sh
+python3 host/replay.py 2025-06-12 --port /dev/tty.usbserial-XXXXXXXXB
+```
+
+| Option | What it does |
+|---|---|
+| `--start 09:29:50` | Start at this time. Before 09:30:00 only the clock is sent, so you can show the countdown and then the open. |
+| `--stop 10:00:00` | Stop at this time (default: the end of the day). |
+| `--speed 10` | Play 10 seconds of data each real second. The most is 411; the UART cannot send faster. |
+| `--dry-run` | Print the packets in hex instead of sending them. No board needed. |
+| `--out feed.bin` | Write the bytes to a file (for a simulation testbench). |
+
+Press Ctrl+C to stop. The board keeps the last prices and keeps the clock running.
+
+Notes:
+- The board ignores prices while its clock says the market is closed (`price_store` freezes them). The time-sync packets keep the board's clock on the data's time, so this only happens before 09:30:00 or after 16:00:00.
+- Leave SW13 (demo mode) off during a replay. Use `--speed` to play faster.
+- LED 4 turns on if a packet arrives damaged. It turns off at the next good price.
+
+## Changing the Screen Font
+
+The characters on the VGA screen come from `src/font_8x16.mem`. Do not edit that file by hand. The shapes are drawn as text in `host/make_font.py`:
+
+```python
+"A": [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
+```
+
+Change or add a drawing, run `python3 host/make_font.py`, and commit both files. In Vivado, add `src/font_8x16.mem` as a design source, or the screen will be blank.
 
 ## Choosing Dates
 

@@ -37,7 +37,7 @@ module vga_sync #(
 
     reg [$clog2(PIXEL_DIV)-1:0] div_count;
 
-    // TODO:
+    // ---------- Pixel tick and x, y counters ----------
     //   1. pixel_tick: high one cycle in PIXEL_DIV.
     //   2. On pixel_tick: add one to x; at H_TOTAL - 1, set x to 0 and add one
     //      to y; at V_TOTAL - 1, set y to 0.
@@ -48,15 +48,29 @@ module vga_sync #(
             x          <= 10'd0;
             y          <= 10'd0;
         end else begin
-            // TODO
+            if (div_count == PIXEL_DIV - 1) begin
+                div_count  <= 0;
+                pixel_tick <= 1'b1;
+            end else begin
+                div_count  <= div_count + 1'b1;
+                pixel_tick <= 1'b0;
+            end
+
+            if (pixel_tick) begin
+                if (x == H_TOTAL - 1) begin
+                    x <= 10'd0;
+                    y <= (y == V_TOTAL - 1) ? 10'd0 : y + 1'b1;
+                end else
+                    x <= x + 1'b1;
+            end
         end
     end
 
-    // TODO: video_on, hsync, vsync from x and y.
+    // ---------- Visible area and sync pulses ----------
     //   hsync is low when x is in [H_VISIBLE + H_FRONT, H_VISIBLE + H_FRONT + H_SYNC).
     //   vsync is low when y is in [V_VISIBLE + V_FRONT, V_VISIBLE + V_FRONT + V_SYNC).
-    assign video_on = 1'b0;  // TODO
-    assign hsync    = 1'b1;  // TODO
-    assign vsync    = 1'b1;  // TODO
+    assign video_on = (x < H_VISIBLE) && (y < V_VISIBLE);
+    assign hsync    = ~((x >= H_VISIBLE + H_FRONT) && (x < H_VISIBLE + H_FRONT + H_SYNC));
+    assign vsync    = ~((y >= V_VISIBLE + V_FRONT) && (y < V_VISIBLE + V_FRONT + V_SYNC));
 
 endmodule
