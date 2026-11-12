@@ -103,15 +103,45 @@ class DryRun:
         pass
 
 
-def open_port(port: str):
-    try:
-        import serial
-    except ImportError:
-        sys.exit("pyserial is not installed. Run: pip install pyserial")
-    try:
-        return serial.Serial(port, BAUD, timeout=1)
-    except serial.SerialException as err:
-        sys.exit(f"Could not open {port}: {err}\nRun with --list-ports to see the ports.")
+class SerialOut:
+    """The board's serial port. If the cable is unplugged, it waits for the
+    board to come back and keeps going (the next second resyncs the clock)."""
+    def __init__(self, port: str):
+        try:
+            import serial
+        except ImportError:
+            sys.exit("pyserial is not installed. Run: pip install pyserial")
+        self.serial = serial
+        self.port = port
+        try:
+            self.conn = serial.Serial(port, BAUD, timeout=1)
+        except serial.SerialException as err:
+            sys.exit(f"Could not open {port}: {err}\nRun with --list-ports to see the ports.")
+
+    def write(self, data: bytes):
+        try:
+            self.conn.write(data)
+        except (self.serial.SerialException, OSError):
+            print("\nLost the board (cable unplugged?). Waiting for it to come back...", flush=True)
+            try:
+                self.conn.close()
+            except (self.serial.SerialException, OSError):
+                pass
+            while True:
+                time.sleep(1)
+                try:
+                    self.conn = self.serial.Serial(self.port, BAUD, timeout=1)
+                    break
+                except (self.serial.SerialException, OSError):
+                    continue
+            print("Board is back. Continuing.", flush=True)
+            self.conn.write(data)
+
+    def close(self):
+        try:
+            self.conn.close()
+        except (self.serial.SerialException, OSError):
+            pass
 
 
 def list_ports():
@@ -167,7 +197,7 @@ def main():
     elif args.out:
         out = args.out.open("wb")
     else:
-        out = open_port(args.port)
+        out = SerialOut(args.port)
 
     n_seconds = int((stop - start).total_seconds()) + 1
     real_time = not (args.dry_run or args.out)
@@ -183,6 +213,8 @@ def main():
                 wait = t0 + k / args.speed - time.monotonic()
                 if wait > 0:
                     time.sleep(wait)
+                elif wait < -2:                         # paused (unplugged): don't rush to catch up
+                    t0 = time.monotonic() - k / args.speed
             if args.dry_run:
                 print(f"{t:%H:%M:%S}")
             out.write(time_packet(t))
