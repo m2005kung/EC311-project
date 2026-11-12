@@ -6,7 +6,7 @@ Time: about 20 minutes, most of it waiting for the build.
 
 ## Before You Go
 
-- [ ] **Bring the price data.** The CSV files are not on GitHub. Copy `host/data/2025-06-12.csv` (or another day) to a USB stick, cloud drive, or email. Another way is to download it in the lab (step 5) with your Alpaca keys.
+- [ ] **Bring the price data.** The CSV files are not on GitHub. Copy `host/data/2025-06-12.csv` (or another day) to a USB stick, cloud drive, or email. Another way is to download it in the lab (step 4) with your Alpaca keys.
 - [ ] Bring: the Nexys A7, its USB cable, and a VGA cable. Some lab monitors need a VGA cable or adapter.
 
 ## 1. Get the Code (2 min)
@@ -42,7 +42,7 @@ The board forgets the design when it loses power. After a power-off, program it 
 
 **Copy `build/top.bit` to a USB stick or cloud drive.** With it, you can program the board again later without building.
 
-## 4. Check the Board Without Data
+## 3. Check the Board Without Data
 
 Right after programming, before you send any data:
 
@@ -57,7 +57,7 @@ Right after programming, before you send any data:
 
 If all of this works, the clock, the market status, the VGA output, and the 7-segment display work on the hardware.
 
-## 5. Replay Price Data (5 min)
+## 4. Replay Price Data (5 min)
 
 The UART uses the same USB cable. Leave it plugged in.
 
