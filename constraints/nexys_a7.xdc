@@ -94,6 +94,12 @@ set_property -dict { PACKAGE_PIN C4  IOSTANDARD LVCMOS33 } [get_ports uart_rx_in
 set_property CFGBVS VCCO [current_design]
 set_property CONFIG_VOLTAGE 3.3 [current_design]
 
+## Flash (Quad SPI): lets the board load the design from flash at power-up
+## (make the .bin with Interface SPIx4, and set the MODE jumper JP1 to QSPI)
+set_property CONFIG_MODE SPIx4 [current_design]
+set_property BITSTREAM.CONFIG.SPI_BUSWIDTH 4 [current_design]
+set_property BITSTREAM.CONFIG.CONFIGRATE 33 [current_design]
+
 ## Timing exceptions for the VGA text path
 ## The pixel position (x, y) changes once every 4 clocks (25 MHz pixel clock),
 ## and the font ROM address is used 3 clocks later, so that path gets 3 clocks.
