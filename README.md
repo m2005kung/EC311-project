@@ -26,13 +26,13 @@ TBD. Add one example of real-life use (the presentation needs one too).
 
 ## How to Run
 
-TBD. Fill in after the board and the toolchain are confirmed. Expected steps:
+Step-by-step for the lab (Windows + Vivado): [docs/lab-checklist.md](docs/lab-checklist.md). Short version:
 
-1. Open the project in Vivado.
-2. Add every file in `src/` as a design source.
-3. Add the matching file in `constraints/` as a constraint.
-4. Generate the bitstream and program the board.
-5. If the design talks to a host computer, run the matching script in `host/`.
+1. In the Vivado Tcl Console: `cd C:/path/to/EC311-project`, then `source vivado/build.tcl`. This makes the project and `build/top.bit`.
+2. Turn on the board, then `source vivado/program.tcl`.
+3. Send prices: `py host\replay.py 2025-06-12 --port COM4` (see [host/README.md](host/README.md)).
+
+To make the project by hand instead: part `xc7a100tcsg324-1`; add every file in `src/` (including `font_8x16.mem`) as design sources and `constraints/nexys_a7.xdc` as the constraint; the top module is `top`.
 
 ### Which Tool Should I Use?
 
@@ -71,6 +71,7 @@ vvp tb_example.vvp
 ├── testbenches/       # all Verilog testbenches
 ├── constraints/       # all constraint files (.xdc)
 ├── host/              # scripts that run on the host computer (Python)
+├── vivado/            # build.tcl (project + bitstream) and program.tcl
 └── docs/              # project overview, course requirements, notes
 ```
 

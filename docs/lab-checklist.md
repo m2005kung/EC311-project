@@ -1,0 +1,116 @@
+# Lab Checklist: Build, Program, and Replay Data
+
+Steps to run the market display on the Nexys A7 from a Windows lab computer. This version has the clock, the market status, the VGA screen, the 7-segment clock, and the price feed. The buttons and the portfolio are not done yet.
+
+Time: about 20 minutes, most of it waiting for the build.
+
+## Before You Go
+
+- [ ] **Bring the price data.** The CSV files are not on GitHub. Copy `host/data/2025-06-12.csv` (or another day) to a USB stick, cloud drive, or email. Another way is to download it in the lab (step 5) with your Alpaca keys.
+- [ ] Bring: the Nexys A7, its USB cable, and a VGA cable. Some lab monitors need a VGA cable or adapter.
+
+## 1. Get the Code (2 min)
+
+On GitHub, open the repo, switch to the **`matthew`** branch, then **Code > Download ZIP**. Unzip it somewhere with a short path and **no spaces**, for example `C:\EC311-project`.
+
+If the lab PC has git:
+
+```
+git clone -b matthew https://github.com/m2005kung/EC311-project.git C:\EC311-project
+```
+
+## 2. Build the Bitstream (5-10 min)
+
+1. Open **Vivado**. You don't need to open a project.
+2. In the **Tcl Console** at the bottom, type the following. Use forward slashes in the path.
+   ```
+   cd C:/EC311-project
+   source vivado/build.tcl
+   ```
+3. Wait for `== Done: .../build/top.bit`.
+
+The script creates the project with every file in `src/`, the font file `src/font_8x16.mem`, and `constraints/nexys_a7.xdc`, for the part `xc7a100tcsg324-1`. It then runs synthesis, implementation, and the bitstream.
+
+If it prints **Timing: FAILED**, still try the bitstream. It will probably work. Save `build/timing.txt` so we can look at it later.
+
+## 3. Program the Board (1 min)
+
+1. Plug the USB cable into the **PROG/UART** port. Plug the monitor into the **VGA** port. Turn the board on.
+2. In the Tcl Console:
+   ```
+   source vivado/program.tcl
+   ```
+
+Using the GUI instead: **Open Hardware Manager > Open Target > Auto Connect > Program Device**, then pick `build/top.bit`.
+
+The board forgets the design when it loses power. After a power-off, run `source vivado/program.tcl` again.
+
+## 4. Check the Board Without Data
+
+Right after programming, before you send any data:
+
+| Where | What you should see |
+|---|---|
+| 7-segment display | `09.29.50`, counting up each second |
+| Screen | `WALL STREET TRADING CLOCK`, `NEW YORK 09:29:50 MON`, `MARKET: OPENS SOON`, and three placeholder prices ($6,000.00, $20,000.00, $45,000.00) |
+| After 10 seconds | `MARKET: OPEN` in green, LED 0 on, `CLOSES IN 06:29:59` counting down |
+| CPU RESET button | The clock goes back to 09:29:50 |
+| SW14 on | The 7-segment display shows the countdown instead of the clock |
+| SW13 on | The clock runs 60 times faster |
+
+If all of this works, the clock, the market status, the VGA output, and the 7-segment display work on the hardware.
+
+## 5. Replay Price Data (5 min)
+
+The UART uses the same USB cable. Leave it plugged in.
+
+1. Open a **Command Prompt** in the repo folder. Check for Python:
+   ```
+   cd C:\EC311-project
+   py --version
+   ```
+   If `py` is not found, try `python --version`. Use whichever works in place of `py` below.
+2. Install pyserial (one time, no admin needed):
+   ```
+   py -m pip install --user pyserial
+   ```
+3. Put the CSV in `host\data\`, for example `C:\EC311-project\host\data\2025-06-12.csv`.
+
+   To download it here instead, make `host\.env` with your keys (see `host/README.md`), then run `py host\fetch_prices.py 2025-06-12`. This takes about 3 minutes.
+4. Find the board's port:
+   ```
+   py host\replay.py --list-ports
+   ```
+   It is a **COM** port, usually listed as "USB Serial Port". The board shows two; if the first doesn't work, try the other.
+5. Start the replay:
+   ```
+   py host\replay.py 2025-06-12 --port COM4 --start 09:29:50
+   ```
+   Use your COM number. Press **Ctrl+C** to stop.
+
+What you should see:
+- The clock jumps to `09:29:50 THU` (June 12, 2025 was a Thursday).
+- At 09:30:00 the market opens, and the prices change to about **SPY $600.06, QQQ $530.90, DIA $428.18**. After that they change about every second.
+- LED 4 stays **off**. LED 4 on means packets are arriving damaged.
+- The command prompt prints the same prices the board shows.
+
+To play faster, add `--speed 10` (10 seconds of data each second). Leave SW13 off during a replay.
+
+## If Something Goes Wrong
+
+| Problem | Try this |
+|---|---|
+| `build.tcl` cannot find files | The `cd` path is wrong. Use forward slashes and check that `vivado/build.tcl` is inside that folder. |
+| Monitor says "no signal" | Check the VGA cable and the monitor's input source. Program the board again. |
+| Monitor has a signal but the screen is black | The font file did not load. Check the build log for `font_8x16.mem`. The build script adds it automatically. |
+| `--list-ports` shows nothing | Check the cable and the power switch. Unplug the cable and plug it back in. |
+| "Could not open COM4" | Another program is using the port (a serial monitor, or a second `replay.py`). Close it. |
+| Prices do not change and LED 0 is off | The board thinks the market is closed. Start with `--start 09:30:00` or later. |
+| Prices do not change and LED 4 is on | Damaged packets. Make sure the port is the board's UART and nothing else is using it. |
+| No Python on the lab PC | Ask whether you can install it. Or copy `build/top.bit` to your Mac, plug the board into the Mac, and program it with openFPGALoader (`brew install openfpgaloader`; find the board name with `openFPGALoader --list-boards`). Then run `replay.py` on the Mac. |
+
+## What Is Not Done Yet
+
+- Buttons (`debounce`, `ui_ctrl`): pressing them does nothing.
+- Portfolio (`portfolio`, `portfolio_value`): the cash, value, and P/L rows are not on the screen yet.
+- Automatic trading (`strategy`).

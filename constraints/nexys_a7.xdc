@@ -93,3 +93,14 @@ set_property -dict { PACKAGE_PIN C4  IOSTANDARD LVCMOS33 } [get_ports uart_rx_in
 ## Bitstream settings
 set_property CFGBVS VCCO [current_design]
 set_property CONFIG_VOLTAGE 3.3 [current_design]
+
+## Timing exceptions for the VGA text path
+## The pixel position (x, y) changes once every 4 clocks (25 MHz pixel clock),
+## and the font ROM address is used 3 clocks later, so that path gets 3 clocks.
+set_multicycle_path -setup 3 -from [get_cells -hier -filter {NAME =~ *u_vga_sync/x_reg* || NAME =~ *u_vga_sync/y_reg*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
+set_multicycle_path -hold 2  -from [get_cells -hier -filter {NAME =~ *u_vga_sync/x_reg* || NAME =~ *u_vga_sync/y_reg*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
+## Prices and the clock change about once a second. Turning them into decimal
+## digits for the screen takes more than one 10 ns clock, but the values stay
+## the same for millions of clocks, so these paths are not timed.
+set_false_path -from [get_cells -hier -filter {NAME =~ *u_price_store/price_reg*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
+set_false_path -from [get_cells -hier -filter {NAME =~ *u_clock/*_reg*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]

@@ -8,6 +8,7 @@
 | `testbenches/` | One testbench for each module, named `tb_<module>.v`. |
 | `constraints/` | `.xdc` files for the board. |
 | `host/` | Python scripts that run on the host computer. |
+| `vivado/` | Tcl scripts: `build.tcl` makes the project and bitstream, `program.tcl` loads it on the board. |
 | `docs/` | Requirements, design notes, block diagrams. |
 
 Do not commit Vivado project folders or generated files. The `.gitignore` file blocks most of them. Commit only source files, so the project can be rebuilt from `src/` and `constraints/`.
