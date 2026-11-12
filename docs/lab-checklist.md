@@ -23,18 +23,20 @@ git clone -b matthew https://github.com/m2005kung/EC311-project.git C:\EC311-pro
 
 The board needs one file: the bitstream `build/top.bit`. Only Vivado can make it from the source files (`src/*.v`, `src/font_8x16.mem`, and `constraints/nexys_a7.xdc`). Pick one way:
 
-**A. Double-click (easiest).** Turn the board on and plug in the USB cable. In File Explorer, open the repo's `vivado` folder and double-click **`build_and_program.bat`**. It builds `build/top.bit` (5-10 min), asks you to press a key, then programs the board.
+**A. Lab 3 way (zip).** On the Mac, run `make package`. It makes `build/ec311-dashboard.zip` in the Lab 3 layout (`DesignSources/`, `SimSources/`, `constraints/`, `README.txt`, plus `host/replay.py` and one day of data). Unzip it on the lab PC and follow **How to Use** in its `README.txt`: make an RTL project for `xc7a100tcsg324-1`, add `DesignSources/` (including `font_8x16.mem`) and `constraints/nexys_a7.xdc`, then Generate Bitstream and Program Device.
 
-**B. Vivado window.** Double-click **`vivado\open_in_vivado.bat`**. It makes the project and opens it in Vivado. Then click **Generate Bitstream** (left panel, bottom). When it finishes, click **Open Hardware Manager > Open Target > Auto Connect > Program Device**, and pick `build/vivado/ec311_dashboard.runs/impl_1/top.bit`.
+**B. Double-click.** Turn the board on and plug in the USB cable. In File Explorer, open the repo's `vivado` folder and double-click **`build_and_program.bat`**. It builds `build/top.bit` (5-10 min), asks you to press a key, then programs the board.
 
-**C. Tcl Console.** In Vivado's Tcl Console (forward slashes in the path):
+**C. Vivado window.** Double-click **`vivado\open_in_vivado.bat`**. It makes the project and opens it in Vivado. Then click **Generate Bitstream** (left panel, bottom). When it finishes, click **Open Hardware Manager > Open Target > Auto Connect > Program Device**, and pick `build/vivado/ec311_dashboard.runs/impl_1/top.bit`.
+
+**D. Tcl Console.** In Vivado's Tcl Console (forward slashes in the path):
 ```
 cd C:/EC311-project
 source vivado/build.tcl
 source vivado/program.tcl
 ```
 
-If the `.bat` files say Vivado was not found, use B or C from inside Vivado.
+If the `.bat` files say Vivado was not found, use A, C, or D.
 
 If the build prints **Timing: FAILED**, still try the bitstream. It will probably work. Save `build/timing.txt` so we can look at it later.
 

@@ -1,68 +1,62 @@
 `timescale 1ns / 1ps
-// top: top-level module for the Wall Street Trading Clock and Market Dashboard.
-// Connects every submodule to the board pins (Nexys A7-100T, see
-// constraints/nexys_a7.xdc).
-//
-// Board controls:
-//   btn_l / btn_r   select the previous / next index (S&P 500, NASDAQ, Dow)
-//   btn_u           buy the selected quantity of the selected index
-//   btn_d           sell the selected quantity of the selected index
-//   btn_c           not used yet (free for a new feature)
-//   sw[1:0]         fast-buy quantity preset: 1, 5, 10, or 25 units
-//   sw[2]           sell all units of the selected index on btn_d
-//   sw[13]          demo mode: the clock runs 60 times faster
-//   sw[14]          7-segment display shows the countdown, not the clock
-//   sw[15]          automatic trading (stretch goal: strategy module)
-//
-// Outputs: VGA screen, 7-segment display, LEDs (see "LEDs" below).
-// Input:   uart_rx_in carries price and time packets from host/ (Python).
-//
-// Index numbering, used in every module:
-//   0 = S&P 500, 1 = NASDAQ, 2 = Dow Jones
-// Flattened buses, used in every module:
-//   prices_flat   [32*i +: 32]  price of index i, in cents
-//   holdings_flat [16*i +: 16]  units of index i that the user owns
 
+// Top level for the Wall Street Trading Clock and Market Dashboard
+// on the Nexys A7-100T. It connects every module to the board pins
+// (see constraints/nexys_a7.xdc).
+// BTNL / BTNR pick the previous / next index (S&P 500, NASDAQ, Dow).
+// BTNU buys and BTND sells the selected quantity of the selected index.
+// BTNC is not used yet (free for a new feature).
+// SW1-0 set the fast-buy quantity: 1, 5, 10, or 25 units.
+// SW2 makes BTND sell all units of the selected index.
+// SW13 is demo mode (the clock runs 60 times faster).
+// SW14 makes the 7-seg show the countdown, not the clock.
+// SW15 turns on automatic trading (stretch goal, strategy module).
+// LED0 is market open, LED2-1 show market_state, LED3 is a rejected trade,
+// LED4 is a packet error, LED15 is automatic trading on.
+// Prices and the time come in on uart_rx_in from host/ (Python).
+// The VGA screen shows the dashboard.
+//
+// Index numbers, used in every module: 0 = S&P 500, 1 = NASDAQ, 2 = Dow Jones.
+// Flat buses, used in every module:
+//   prices_flat   [32*i +: 32] = price of index i, in cents
+//   holdings_flat [16*i +: 16] = units of index i that the user owns
 module top #(
-    parameter CLK_FREQ = 100_000_000,  // board clock in Hz; testbenches can make it smaller
+    parameter CLK_FREQ = 100_000_000,   // board clock in Hz, testbenches can make it smaller
     parameter BAUD     = 115_200
-) (
-    input  wire        clk_100mhz,
-    input  wire        cpu_rst_n,      // red CPU RESET button, active low
-    input  wire        btn_c,
-    input  wire        btn_u,
-    input  wire        btn_d,
-    input  wire        btn_l,
-    input  wire        btn_r,
-    input  wire [15:0] sw,
-    output wire [15:0] led,
-    output wire [6:0]  seg,            // segments a-g, active low
-    output wire        dp,             // decimal point, active low
-    output wire [7:0]  an,             // digit enables, active low
-    output wire [3:0]  vga_r,
-    output wire [3:0]  vga_g,
-    output wire [3:0]  vga_b,
-    output wire        vga_hs,
-    output wire        vga_vs,
-    input  wire        uart_rx_in      // serial data from the host computer
-);
+    )(
+    input         clk_100mhz,
+    input         cpu_rst_n,    // red CPU RESET button, active-low
+    input         btn_c,
+    input         btn_u,
+    input         btn_d,
+    input         btn_l,
+    input         btn_r,
+    input  [15:0] sw,
+    output [15:0] led,
+    output [6:0]  seg,          // segments a-g, active-low
+    output        dp,           // decimal point, active-low
+    output [7:0]  an,           // digit enables, active-low
+    output [3:0]  vga_r,
+    output [3:0]  vga_g,
+    output [3:0]  vga_b,
+    output        vga_hs,
+    output        vga_vs,
+    input         uart_rx_in    // serial data from the host computer
+    );
 
     localparam NUM_INDEXES = 3;
-    localparam FAST_FACTOR = 60;       // demo mode speed-up of the clock
+    localparam FAST_FACTOR = 60;   // demo mode speed-up of the clock
 
     wire clk = clk_100mhz;
 
-    // ------------------------------------------------------------------
-    // Reset: synchronize the active-low button to an active-high reset
-    // ------------------------------------------------------------------
+    // Sync the active-low reset button to an active-high reset
     // Starts at 11, so the design also resets itself once after programming
     reg [1:0] rst_sync = 2'b11;
-    always @(posedge clk) rst_sync <= {rst_sync[0], ~cpu_rst_n};
+    always @(posedge clk)
+        rst_sync <= {rst_sync[0], ~cpu_rst_n};
     wire rst = rst_sync[1];
 
-    // ------------------------------------------------------------------
-    // Buttons
-    // ------------------------------------------------------------------
+    // Debounce the buttons
     wire [4:0] btn_raw = {btn_c, btn_u, btn_d, btn_l, btn_r};
     wire [4:0] btn_level;
     wire [4:0] btn_pulse;
@@ -86,9 +80,7 @@ module top #(
     wire btn_l_pulse = btn_pulse[1];
     wire btn_r_pulse = btn_pulse[0];
 
-    // ------------------------------------------------------------------
     // Time base and New York clock
-    // ------------------------------------------------------------------
     wire tick_1hz;
     wire tick_fast;
 
@@ -153,9 +145,7 @@ module top #(
         .cd_ss       (cd_ss)
     );
 
-    // ------------------------------------------------------------------
     // UART price feed
-    // ------------------------------------------------------------------
     wire [7:0] rx_byte;
     wire       rx_valid;
 
@@ -204,9 +194,7 @@ module top #(
         .update_index(update_index)
     );
 
-    // ------------------------------------------------------------------
-    // Trading controls (manual buttons, or the strategy in auto mode)
-    // ------------------------------------------------------------------
+    // Trading controls (the buttons, or the strategy in auto mode)
     wire        auto_mode = sw[15];
     wire [1:0]  sel_index;
     wire [15:0] qty;
@@ -285,9 +273,7 @@ module top #(
         .pnl_pct_bp   (pnl_pct_bp)
     );
 
-    // ------------------------------------------------------------------
     // VGA output
-    // ------------------------------------------------------------------
     wire       pixel_tick;
     wire       video_on;
     wire       hsync_raw;
@@ -355,9 +341,7 @@ module top #(
         .rgb       ({vga_r, vga_g, vga_b})
     );
 
-    // ------------------------------------------------------------------
-    // 7-segment display: HH.MM.SS (clock), or the countdown when sw[14] is on
-    // ------------------------------------------------------------------
+    // 7-seg display: HH.MM.SS (clock), or the countdown when sw[14] is on
     wire [6:0] show_h = sw[14] ? cd_hh : {2'b00, hh};
     wire [5:0] show_m = sw[14] ? cd_mm : mm;
     wire [5:0] show_s = sw[14] ? cd_ss : ss;
@@ -381,25 +365,29 @@ module top #(
         .an        (an)
     );
 
-    // ------------------------------------------------------------------
     // LEDs
-    // ------------------------------------------------------------------
     // led[0]     market open
     // led[2:1]   market_state
     // led[3]     last trade was rejected (stays on until the next good trade)
     // led[4]     last packet had an error (stays on until the next good price)
     // led[15]    automatic trading on
-    reg reject_led;
-    reg pkt_err_led;
+    reg reject_led  = 1'b0;
+    reg pkt_err_led = 1'b0;
     always @(posedge clk) begin
         if (rst) begin
             reject_led  <= 1'b0;
             pkt_err_led <= 1'b0;
-        end else begin
-            if (trade_rejected)       reject_led  <= 1'b1;
-            else if (trade_done)      reject_led  <= 1'b0;
-            if (pkt_error)            pkt_err_led <= 1'b1;
-            else if (pkt_price_valid) pkt_err_led <= 1'b0;
+        end
+        else begin
+            if (trade_rejected)
+                reject_led <= 1'b1;
+            else if (trade_done)
+                reject_led <= 1'b0;
+
+            if (pkt_error)
+                pkt_err_led <= 1'b1;
+            else if (pkt_price_valid)
+                pkt_err_led <= 1'b0;
         end
     end
 

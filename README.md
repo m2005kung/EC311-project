@@ -51,14 +51,15 @@ Mac or Linux:
 
 ```sh
 brew install icarus-verilog    # one time (Mac); on Linux: sudo apt install iverilog
-make sim TB=tb_example         # compiles src/*.v + testbenches/tb_example.v, then runs it
+make test                      # runs every testbench
+make sim TB=example_tb         # compiles src/*.v + testbenches/example_tb.v, then runs it
 ```
 
 Windows (install Icarus from https://bleyer.org/icarus/, then run in PowerShell):
 
 ```powershell
-iverilog -g2012 -o tb_example.vvp -s tb_example (Get-ChildItem src\*.v).FullName testbenches\tb_example.v
-vvp tb_example.vvp
+iverilog -g2012 -o example_tb.vvp -s example_tb (Get-ChildItem src\*.v).FullName testbenches\example_tb.v
+vvp example_tb.vvp
 ```
 
 ## Code Structure
@@ -98,7 +99,7 @@ Block diagram, packet format, and board controls: [docs/architecture.md](docs/ar
 | `font_rom` | Character bitmaps |
 | `screen_layout` | What text goes where on the screen |
 
-Each module is in `src/<module>.v`, and its testbench is `testbenches/tb_<module>.v`. The constraint file is `constraints/nexys_a7.xdc`.
+Each module is in `src/<module>.v`, and its testbench is `testbenches/<module>_tb.v`. The constraint file is `constraints/nexys_a7.xdc`.
 
 ## Other Notes
 

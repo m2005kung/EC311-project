@@ -56,7 +56,7 @@ How the Verilog modules connect. The module list follows the plan in [project-ov
 | `font_rom` | `src/font_rom.v` | memory | 8 x 16 pixel character bitmaps |
 | `screen_layout` | `src/screen_layout.v` | combinational | Which character goes in each screen cell |
 
-Each module has a testbench `testbenches/tb_<module>.v`. The testbenches check the behavior in the module's header comment. They fail until the module is done.
+Each module has a testbench `testbenches/<module>_tb.v`. The testbenches check the behavior in the module's header comment. They fail until the module is done.
 
 ## Shared Conventions
 
