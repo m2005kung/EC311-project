@@ -112,14 +112,14 @@ python3 host/replay.py --list-ports
 ```
 
 The board shows up as two ports for one cable. The UART is usually the second one:
-- **Mac:** `/dev/tty.usbserial-XXXXXXXXB` (the name that ends in B)
+- **Mac:** `/dev/cu.usbserial-XXXXXXXX1` (of the two names, the one that ends in 1 or B)
 - **Windows:** `COM3`, `COM4`, or similar (check Device Manager if you are not sure)
 - **Linux:** `/dev/ttyUSB1`
 
 ### Run it
 
 ```sh
-python3 host/replay.py 2025-06-12 --port /dev/tty.usbserial-XXXXXXXXB
+python3 host/replay.py 2025-06-12 --port /dev/cu.usbserial-XXXXXXXX1
 ```
 
 | Option | What it does |

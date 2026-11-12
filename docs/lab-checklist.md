@@ -19,31 +19,28 @@ If the lab PC has git:
 git clone -b matthew https://github.com/m2005kung/EC311-project.git C:\EC311-project
 ```
 
-## 2. Build the Bitstream (5-10 min)
+## 2. Build and Program (10 min)
 
-1. Open **Vivado**. You don't need to open a project.
-2. In the **Tcl Console** at the bottom, type the following. Use forward slashes in the path.
-   ```
-   cd C:/EC311-project
-   source vivado/build.tcl
-   ```
-3. Wait for `== Done: .../build/top.bit`.
+The board needs one file: the bitstream `build/top.bit`. Only Vivado can make it from the source files (`src/*.v`, `src/font_8x16.mem`, and `constraints/nexys_a7.xdc`). Pick one way:
 
-The script creates the project with every file in `src/`, the font file `src/font_8x16.mem`, and `constraints/nexys_a7.xdc`, for the part `xc7a100tcsg324-1`. It then runs synthesis, implementation, and the bitstream.
+**A. Double-click (easiest).** Turn the board on and plug in the USB cable. In File Explorer, open the repo's `vivado` folder and double-click **`build_and_program.bat`**. It builds `build/top.bit` (5-10 min), asks you to press a key, then programs the board.
 
-If it prints **Timing: FAILED**, still try the bitstream. It will probably work. Save `build/timing.txt` so we can look at it later.
+**B. Vivado window.** Double-click **`vivado\open_in_vivado.bat`**. It makes the project and opens it in Vivado. Then click **Generate Bitstream** (left panel, bottom). When it finishes, click **Open Hardware Manager > Open Target > Auto Connect > Program Device**, and pick `build/vivado/ec311_dashboard.runs/impl_1/top.bit`.
 
-## 3. Program the Board (1 min)
+**C. Tcl Console.** In Vivado's Tcl Console (forward slashes in the path):
+```
+cd C:/EC311-project
+source vivado/build.tcl
+source vivado/program.tcl
+```
 
-1. Plug the USB cable into the **PROG/UART** port. Plug the monitor into the **VGA** port. Turn the board on.
-2. In the Tcl Console:
-   ```
-   source vivado/program.tcl
-   ```
+If the `.bat` files say Vivado was not found, use B or C from inside Vivado.
 
-Using the GUI instead: **Open Hardware Manager > Open Target > Auto Connect > Program Device**, then pick `build/top.bit`.
+If the build prints **Timing: FAILED**, still try the bitstream. It will probably work. Save `build/timing.txt` so we can look at it later.
 
-The board forgets the design when it loses power. After a power-off, run `source vivado/program.tcl` again.
+The board forgets the design when it loses power. After a power-off, program it again (`source vivado/program.tcl`, or Program Device in the Hardware Manager). You don't need to rebuild.
+
+**Copy `build/top.bit` to a USB stick or cloud drive.** With it, you can program the board again later without building.
 
 ## 4. Check the Board Without Data
 

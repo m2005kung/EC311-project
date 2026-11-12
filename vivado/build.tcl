@@ -14,24 +14,8 @@
 #
 # Takes about 5 to 10 minutes. Every run starts a fresh project.
 
-set repo     [file normalize [file join [file dirname [info script]] ..]]
-set part     xc7a100tcsg324-1
-set proj_dir [file join $repo build vivado]
-
-puts "== Repo: $repo"
-
 # ---------- Project and source files ----------
-create_project ec311_dashboard $proj_dir -part $part -force
-
-add_files [glob [file join $repo src *.v]]
-add_files [file join $repo src font_8x16.mem]
-add_files -fileset constrs_1 [file join $repo constraints nexys_a7.xdc]
-set_property top top [current_fileset]
-
-add_files -fileset sim_1 [glob [file join $repo testbenches *.v]]
-set_property top tb_screen_layout [get_filesets sim_1]
-
-update_compile_order -fileset sources_1
+source [file join [file dirname [info script]] create_project.tcl]
 
 # ---------- Synthesis ----------
 launch_runs synth_1 -jobs 4

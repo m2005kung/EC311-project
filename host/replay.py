@@ -10,7 +10,7 @@ Reads a CSV made by fetch_prices.py and sends packets each second
 
 Usage:
     python3 host/replay.py --list-ports                       # find the board
-    python3 host/replay.py 2025-06-12 --port /dev/tty.usbserial-XXXXB
+    python3 host/replay.py 2025-06-12 --port /dev/cu.usbserial-XXXX1
     python3 host/replay.py 2025-06-12 --port COM4 --speed 10 --start 09:29:50
     python3 host/replay.py 2025-06-12 --dry-run --stop 09:30:03   # print, no board
 
@@ -125,7 +125,7 @@ def list_ports():
     for p in ports:
         print(f"{p.device:30s} {p.description}")
     print("\nThe Nexys A7 shows two ports for one cable. The UART is usually the second"
-          " one (on a Mac, the name that ends in B).")
+          " one (on a Mac, the name that ends in 1 or B).")
 
 
 # ---------------------------------------------------------------- main
@@ -133,7 +133,7 @@ def list_ports():
 def main():
     parser = argparse.ArgumentParser(description="Replay a CSV of prices to the FPGA.")
     parser.add_argument("day", nargs="?", help="date (YYYY-MM-DD) or path to a CSV")
-    parser.add_argument("--port", help="serial port, for example COM4 or /dev/tty.usbserial-XXXXB")
+    parser.add_argument("--port", help="serial port, for example COM4 or /dev/cu.usbserial-XXXX1")
     parser.add_argument("--speed", type=float, default=1.0,
                         help=f"seconds of data each real second (default 1, max {MAX_SPEED})")
     parser.add_argument("--start", help="start time HH:MM:SS (default: first row). "
