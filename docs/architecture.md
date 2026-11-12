@@ -55,6 +55,10 @@ How the Verilog modules connect. The module list follows the plan in [project-ov
 | `vga_text` | `src/vga_text.v` | sequential | 80 x 30 text grid to pixels |
 | `font_rom` | `src/font_rom.v` | memory | 8 x 16 pixel character bitmaps |
 | `screen_layout` | `src/screen_layout.v` | combinational | Which character goes in each screen cell |
+| `chart_history` | `src/chart_history.v` | sequential | Per-minute close, MA16, Bollinger bands, and 5-minute candles for each index (block RAM) |
+| `chart_view` | `src/chart_view.v` | sequential | Draws the chart of the selected index on top of the text |
+| `isqrt` | `src/isqrt.v` | sequential | Square root, 32 clocks (standard deviation) |
+| `udiv` | `src/udiv.v` | sequential | Divider, 32 clocks (chart scale) |
 
 Each module has a testbench `testbenches/<module>_tb.v`. The testbenches check the behavior in the module's header comment. They fail until the module is done.
 
@@ -92,6 +96,10 @@ The board drops a packet with a bad checksum, turns on LED 4, and waits for the 
 | BTNC | Not used yet |
 | SW1-SW0 | Quantity: 1, 5, 10, or 25 units |
 | SW2 | Sell all units of the selected index |
+| SW3 | Chart: MA16 line (yellow) |
+| SW4 | Chart: Bollinger bands (magenta) |
+| SW5 | Chart: 5-minute candles instead of the price line |
+| SW6 | Strategy for automatic trading: 0 MA cross, 1 Bollinger |
 | SW13 | Demo mode: the clock runs 60 times faster |
 | SW14 | 7-segment display shows the countdown, not the clock |
 | SW15 | Automatic trading (stretch goal) |

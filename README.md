@@ -98,6 +98,10 @@ Block diagram, packet format, and board controls: [docs/architecture.md](docs/ar
 | `vga_text` | Draws the 80 x 30 text grid |
 | `font_rom` | Character bitmaps |
 | `screen_layout` | What text goes where on the screen |
+| `chart_history` | Per-minute prices, 5-minute candles, MA16, and Bollinger bands for each index |
+| `chart_view` | Draws the chart of the selected index, with the overlays |
+| `isqrt` | Square root (standard deviation for the bands) |
+| `udiv` | Divider (chart scale) |
 
 Each module is in `src/<module>.v`, and its testbench is `testbenches/<module>_tb.v`. The constraint file is `constraints/nexys_a7.xdc`.
 

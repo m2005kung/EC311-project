@@ -8,13 +8,15 @@
 // BTNC is not used yet (free for a new feature).
 // SW1-0 set the fast-buy quantity: 1, 5, 10, or 25 units.
 // SW2 makes BTND sell all units of the selected index.
+// SW3 shows the MA16 line, SW4 the Bollinger bands, SW5 candles on the chart.
+// SW6 picks the strategy: 0 MA cross, 1 Bollinger.
 // SW13 is demo mode (the clock runs 60 times faster).
 // SW14 makes the 7-seg show the countdown, not the clock.
 // SW15 turns on automatic trading (stretch goal, strategy module).
 // LED0 is market open, LED2-1 show market_state, LED3 is a rejected trade,
 // LED4 is a packet error, LED15 is automatic trading on.
 // Prices and the time come in on uart_rx_in from host/ (Python).
-// The VGA screen shows the dashboard.
+// The VGA screen shows the dashboard and a chart of the selected index.
 //
 // Index numbers, used in every module: 0 = S&P 500, 1 = NASDAQ, 2 = Dow Jones.
 // Flat buses, used in every module:
@@ -292,6 +294,76 @@ module top #(
         .y         (px_y)
     );
 
+    // Chart switches, synced to the clock
+    reg [3:0] chart_sw_s0 = 0, chart_sw_s1 = 0;
+    always @(posedge clk) begin
+        chart_sw_s0 <= sw[6:3];
+        chart_sw_s1 <= chart_sw_s0;
+    end
+    wire ma_on      = chart_sw_s1[0];   // SW3
+    wire bands_on   = chart_sw_s1[1];   // SW4
+    wire candles_on = chart_sw_s1[2];   // SW5
+    wire strat_sel  = chart_sw_s1[3];   // SW6
+
+    // Price history and the chart of the selected index
+    wire [10:0]  hist_addr;
+    wire [128:0] hist_data;
+    wire [8:0]   cdl_addr;
+    wire [127:0] cdl_data;
+    wire         meta_has;
+    wire [8:0]   meta_first, meta_last;
+    wire [31:0]  meta_min, meta_max;
+
+    chart_history u_chart_hist (
+        .clk         (clk),
+        .rst         (rst),
+        .price_update(price_update),
+        .update_index(update_index),
+        .prices_flat (prices_flat),
+        .hh          (hh),
+        .mm          (mm),
+        .market_open (market_open),
+        .rd_hist_addr(hist_addr),
+        .rd_hist_data(hist_data),
+        .rd_cdl_addr (cdl_addr),
+        .rd_cdl_data (cdl_data),
+        .meta_index  (sel_index),
+        .meta_has    (meta_has),
+        .meta_first  (meta_first),
+        .meta_last   (meta_last),
+        .meta_min    (meta_min),
+        .meta_max    (meta_max)
+    );
+
+    wire        chart_on;
+    wire [11:0] chart_rgb;
+    wire [31:0] axis_hi, axis_lo;
+
+    chart_view u_chart_view (
+        .clk       (clk),
+        .rst       (rst),
+        .sel_index (sel_index),
+        .ma_on     (ma_on),
+        .bands_on  (bands_on),
+        .candles_on(candles_on),
+        .pixel_tick(pixel_tick),
+        .x         (px_x),
+        .y         (px_y),
+        .meta_has  (meta_has),
+        .meta_first(meta_first),
+        .meta_last (meta_last),
+        .meta_min  (meta_min),
+        .meta_max  (meta_max),
+        .hist_addr (hist_addr),
+        .hist_data (hist_data),
+        .cdl_addr  (cdl_addr),
+        .cdl_data  (cdl_data),
+        .chart_on  (chart_on),
+        .chart_rgb (chart_rgb),
+        .axis_hi   (axis_hi),
+        .axis_lo   (axis_lo)
+    );
+
     wire [6:0]  char_col;
     wire [4:0]  char_row;
     wire [7:0]  char_code;
@@ -319,9 +391,17 @@ module top #(
         .pnl_pct_bp      (pnl_pct_bp),
         .auto_mode       (auto_mode),
         .auto_last_action(auto_last_action),
+        .strat_sel       (strat_sel),
+        .ma_on           (ma_on),
+        .bands_on        (bands_on),
+        .candles_on      (candles_on),
+        .axis_hi         (axis_hi),
+        .axis_lo         (axis_lo),
         .char_code       (char_code),
         .char_color      (char_color)
     );
+
+    wire [11:0] text_rgb;
 
     vga_text u_vga_text (
         .clk       (clk),
@@ -338,8 +418,11 @@ module top #(
         .char_color(char_color),
         .hsync_out (vga_hs),
         .vsync_out (vga_vs),
-        .rgb       ({vga_r, vga_g, vga_b})
+        .rgb       (text_rgb)
     );
+
+    // The chart is drawn on top of the text
+    assign {vga_r, vga_g, vga_b} = chart_on ? chart_rgb : text_rgb;
 
     // 7-seg display: HH.MM.SS (clock), or the countdown when sw[14] is on
     wire [6:0] show_h = sw[14] ? cd_hh : {2'b00, hh};

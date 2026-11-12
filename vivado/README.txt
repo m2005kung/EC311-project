@@ -9,8 +9,9 @@ board over the USB-UART. The board shows the time, the market status,
 the countdown, and the prices on a VGA monitor, and the time on the
 7-segment display.
 
-This version has the clock, the market status, the price feed, and the
-display. The buttons and the portfolio are not done yet.
+This version has the clock, the market status, the price feed, the
+display, and the chart with its overlays. Buying and selling, the
+buttons, and the automatic strategies are not done yet.
 
 
 Submission Contents
@@ -31,6 +32,10 @@ Submission Contents
     font_rom.v                Character bitmaps (loads font_8x16.mem)
     font_8x16.mem             The font (made by host/make_font.py)
     screen_layout.v           Which character goes in each screen cell
+    chart_history.v           Per-minute prices, candles, MA16, and bands
+    chart_view.v              Draws the chart of the selected index
+    isqrt.v                   Square root (for the bands)
+    udiv.v                    Divider (for the chart scale)
     bin_to_bcd.v              Binary to decimal digits
     seven_seg.v               7-segment display driver
     debounce.v                Button debouncer (not done yet)
@@ -65,6 +70,10 @@ Module Hierarchy
   |-- portfolio       (u_portfolio)
   |-- portfolio_value (u_portfolio_value)
   |-- vga_sync        (u_vga_sync)
+  |-- chart_history   (u_chart_hist)
+  |   `-- isqrt       (sq0)
+  |-- chart_view      (u_chart_view)
+  |   `-- udiv        (dv0)
   |-- screen_layout   (u_screen_layout)
   |   `-- bin_to_bcd  (time, countdown, and price digits)
   |-- vga_text        (u_vga_text)
@@ -76,13 +85,19 @@ Inputs
 ------
   USB-UART   Price and time packets from host/replay.py
   CPU RESET  Reset (the board also resets itself after programming)
+  SW3        Chart: MA16 line (yellow)
+  SW4        Chart: Bollinger bands (magenta)
+  SW5        Chart: 5-minute candles instead of the price line
+  SW6        Strategy shown: 0 MA cross, 1 Bollinger
   SW13       Demo mode: the clock runs 60 times faster
   SW14       7-segment display shows the countdown, not the clock
   Buttons    Not used yet
 
 Outputs
 -------
-  VGA        Title, New York time, market status, countdown, prices
+  VGA        Title, New York time, market status, countdown, prices,
+             account (cash, buying power, value, P/L), and a chart
+             of the selected index with the overlays
   7-seg      HH.MM.SS (or the countdown when SW14 is on)
   LED0       Market open
   LED2-1     Market state (0 closed, 1 opens soon, 2 open, 3 closing)
@@ -146,6 +161,15 @@ Design Notes
   1 Hz tick, and the 7-seg refresh use counters, not divided clocks.
 - The countdown uses subtraction with borrows instead of division, so
   it stays small and fast.
+- The chart has one column per minute (390 columns, 9:30 to 15:59).
+  chart_history keeps each minute's close, the MA16 (average of the
+  last 16 closes, so dividing is a shift), the Bollinger bands
+  (MA16 +/- 2 standard deviations), and 5-minute candles in block RAM.
+  Standard deviation = sqrt(16 * sum of squares - sum^2) / 16, done in
+  whole numbers so nothing is lost to rounding.
+- chart_view works out the pixel rows for all 390 columns between
+  frames, scaled to the day's low and high, so drawing a pixel is only
+  a compare.
 
 Running the Simulations
 -----------------------

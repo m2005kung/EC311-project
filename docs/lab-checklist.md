@@ -56,6 +56,7 @@ Right after programming, before you send any data:
 | CPU RESET button | The clock goes back to 09:29:50 |
 | SW14 on | The 7-segment display shows the countdown instead of the clock |
 | SW13 on | The clock runs 60 times faster |
+| SW3 / SW4 / SW5 on (with data) | The chart shows the MA16 line, the Bollinger bands, candles |
 
 If all of this works, the clock, the market status, the VGA output, and the 7-segment display work on the hardware.
 
@@ -111,5 +112,6 @@ To play faster, add `--speed 10` (10 seconds of data each second). Leave SW13 of
 ## What Is Not Done Yet
 
 - Buttons (`debounce`, `ui_ctrl`): pressing them does nothing.
-- Portfolio (`portfolio`, `portfolio_value`): the cash, value, and P/L rows are not on the screen yet.
+- Portfolio (`portfolio`, `portfolio_value`): the account rows are on the screen, but they stay at $100,000.00 until trading works.
+- Strategy select (SW6) only changes the label until `strategy` has a Bollinger mode.
 - Automatic trading (`strategy`).

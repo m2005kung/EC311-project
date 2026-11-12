@@ -110,3 +110,10 @@ set_multicycle_path -hold 2  -from [get_cells -hier -filter {NAME =~ *u_vga_sync
 ## the same for millions of clocks, so these paths are not timed.
 set_false_path -from [get_cells -hier -filter {NAME =~ *u_price_store/price_reg*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
 set_false_path -from [get_cells -hier -filter {NAME =~ *u_clock/*_reg*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
+
+## The account numbers, the quantity, and the chart's price labels also
+## change rarely (on a trade, a switch, or once a frame), so the paths from
+## them to the screen text are not timed either.
+set_false_path -from [get_cells -hier -filter {NAME =~ *u_portfolio/*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
+set_false_path -from [get_cells -hier -filter {NAME =~ *u_ui_ctrl/*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
+set_false_path -from [get_cells -hier -filter {NAME =~ *u_chart_view/axis_*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
