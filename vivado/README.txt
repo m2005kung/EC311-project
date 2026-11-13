@@ -9,8 +9,8 @@ board over the USB-UART. The board shows the time, the market status,
 the countdown, the prices, and a chart of one index on a VGA monitor,
 and the time on the 7-segment display.
 
-This version has the clock, the price feed, and the chart. Trading
-(buttons, portfolio, strategies) was removed for now.
+This version has the clock, the price feed, the chart, keyboard chart
+selection, and paper trading with the switches (by Dylan).
 
 
 Submission Contents
@@ -30,6 +30,8 @@ Submission Contents
     chart_view.v              Draws the chart of the selected index
     udiv.v                    Divider (for the chart scale)
     keyboard.v                USB keyboard: keys 1 2 3 pick the chart
+    trade_controls.v          Debounced trading switches (Dylan)
+    portfolio.v               Paper-trading account (Dylan)
     vga_sync.v                640x480 60 Hz VGA timing
     vga_text.v                80 x 30 text grid on the VGA screen
     font_rom.v                Character bitmaps (loads font_8x16.mem)
@@ -58,7 +60,9 @@ Module Hierarchy
   |-- uart_rx         (u_uart_rx)
   |-- packet_parser   (u_packet_parser)
   |-- price_store     (u_price_store)
+  |-- trade_controls  (u_trade_controls)
   |-- keyboard        (u_keyboard)
+  |-- portfolio       (u_portfolio)
   |-- vga_sync        (u_vga_sync)
   |-- chart_history   (u_chart_hist)
   |-- chart_view      (u_chart_view)
@@ -77,6 +81,9 @@ Inputs
   Keyboard   Keys 1 / 2 / 3 pick the chart (SPY / QQQ / DIA). Plain wired
              USB keyboard in the USB HOST port.
   SW1-0      Also pick the chart: 0 SPY, 1 QQQ, 2 or 3 DIA (last change wins)
+  SW11-2     Order quantity minus 1 (all off = 1 share)
+  SW15       Raise to buy the index on the chart
+  SW12       Raise to sell it
   SW13       Demo mode: the clock runs 60 times faster
   SW14       7-segment display shows the countdown, not the clock
 

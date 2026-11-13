@@ -1,6 +1,6 @@
 # Lab Checklist: Build, Program, and Replay Data
 
-Steps to run the market display on the Nexys A7 from a Windows lab computer. This version has the clock, the market status, the VGA screen with a price chart, the 7-segment clock, and the price feed.
+Steps to run the market display on the Nexys A7 from a Windows lab computer. This version has the clock, the market status, the VGA screen with a price chart, the 7-segment clock, the price feed, keyboard chart selection, and paper trading.
 
 Time: about 20 minutes, most of it waiting for the build.
 
@@ -111,4 +111,4 @@ To play faster, add `--speed 10` (10 seconds of data each second). Leave SW13 of
 
 ## What This Version Has
 
-The clock, the price feed, and the screen with a chart of one index. Trading (buttons, portfolio, strategies) was removed for now, so the buttons other than CPU RESET do nothing.
+The clock, the price feed, and the screen with a chart of one index. It also has paper trading: set the quantity on SW11-SW2, raise SW15 to buy or SW12 to sell the index on the chart. The account starts at $10,000.00. Strategies and indicators are not in this version.

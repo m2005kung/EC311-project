@@ -5,7 +5,9 @@
 // (see constraints/nexys_a7.xdc).
 // Keys 1 / 2 / 3 on a USB keyboard (USB HOST port) pick the index on the
 // chart: SPY / QQQ / DIA. SW1-0 also pick it (0 SPY, 1 QQQ, 2 or 3 DIA);
-// whichever changed last wins.
+// whichever changed last wins. Trading uses the same index.
+// Paper trading (Dylan): SW11-2 set the quantity (value + 1), raising SW15
+// buys and raising SW12 sells. The account starts with $10,000.00.
 // SW13 is demo mode (the clock runs 60 times faster).
 // SW14 makes the 7-seg show the countdown, not the clock.
 // LED0 is market open, LED2-1 show market_state, LED4 is a packet error.
@@ -16,7 +18,8 @@
 // 2 = Dow Jones (DIA). prices_flat [32*i +: 32] = price of index i, in cents.
 module top #(
     parameter CLK_FREQ = 100_000_000,   // board clock in Hz, testbenches can make it smaller
-    parameter BAUD     = 115_200
+    parameter BAUD     = 115_200,
+    parameter [63:0] INITIAL_CASH_CENTS = 64'd1000000   // $10,000.00 to start
     )(
     input         clk_100mhz,
     input         cpu_rst_n,    // red CPU RESET button, active-low
@@ -180,17 +183,22 @@ module top #(
         .y         (px_y)
     );
 
-    // Pick the index on the chart: keys 1 / 2 / 3, or SW1-0.
+    // Trading switches (Dylan): debounced. SW1-0 pick the stock, SW11-2 the
+    // quantity (value + 1), raising SW15 buys and raising SW12 sells.
+    wire        buy, sell;
+    wire [1:0]  sw_sel;                  // SW1-0: 0 SPY, 1 QQQ, 2 or 3 DIA
+    wire [10:0] trade_quantity;
+
+    trade_controls #(.STABLE_CYCLES((CLK_FREQ < 50) ? 1 : CLK_FREQ / 50))
+        u_trade_controls (
+        .clk(clk), .rst(rst), .sw(sw), .buy(buy), .sell(sell),
+        .stock(sw_sel), .quantity(trade_quantity)
+    );
+
+    // Pick the index for the chart and for trading: keys 1 / 2 / 3, or SW1-0.
     // Whichever changed last wins, so the switches still work without a keyboard.
     wire [1:0] kb_sel;
     keyboard #(CLK_FREQ) u_keyboard(clk, rst, ps2_clk, ps2_data, kb_sel);
-
-    reg [1:0] sw_s0 = 0, sw_s1 = 0;      // SW1-0, synced to the clock
-    always @(posedge clk) begin
-        sw_s0 <= sw[1:0];
-        sw_s1 <= sw_s0;
-    end
-    wire [1:0] sw_sel = (sw_s1 == 2'd3) ? 2'd2 : sw_s1;
 
     reg [1:0] sel_index = 0, kb_prev = 0, sw_prev = 0;
     always @(posedge clk) begin
@@ -203,6 +211,29 @@ module top #(
         else if (sw_sel != sw_prev)
             sel_index <= sw_sel;
     end
+
+    // A stock can be traded once a nonzero price came in while the market was open
+    reg [2:0] quote_valid = 0;
+    always @(posedge clk) begin
+        if (rst)
+            quote_valid <= 0;
+        else if (market_open && pkt_price_valid && pkt_price_index < 3)
+            quote_valid[pkt_price_index] <= (pkt_price_cents != 0);
+    end
+
+    // Paper trading account (Dylan): trades the index on the chart
+    wire [63:0] cash_cents;
+    wire [95:0] holdings_flat;
+    wire [65:0] total_cents;
+    wire [2:0]  trade_status;
+
+    portfolio #(.INITIAL_CASH_CENTS(INITIAL_CASH_CENTS)) u_portfolio (
+        .clk(clk), .rst(rst), .market_open(market_open),
+        .buy(buy), .sell(sell), .stock(sel_index), .quantity(trade_quantity),
+        .prices_flat(prices_flat), .quote_valid(quote_valid),
+        .cash_cents(cash_cents), .holdings_flat(holdings_flat),
+        .total_cents(total_cents), .status(trade_status)
+    );
 
     // Price history and the chart of the selected index
     wire [10:0] hist_addr;
@@ -274,6 +305,11 @@ module top #(
         .sel_index       (sel_index),
         .axis_hi         (axis_hi),
         .axis_lo         (axis_lo),
+        .cash_cents      (cash_cents),
+        .total_cents     (total_cents),
+        .holdings_flat   (holdings_flat),
+        .trade_quantity  (trade_quantity),
+        .trade_status    (trade_status),
         .char_code       (char_code),
         .char_color      (char_color)
     );

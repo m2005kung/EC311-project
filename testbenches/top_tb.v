@@ -126,22 +126,41 @@ module top_tb(
     send_packet(8'h00, 32'd600_000);
     check(dut.prices_flat[31:0], 600_000, "S&P price stored");
 
-    // 3. Market closed at 17:00: new prices are ignored
+    // 3. Paper trading (Dylan): raise SW15 to buy 1 SPY, SW12 to sell it
+    @(negedge clk) sw[15] = 1;
+    repeat (CLK_FREQ / 50 + 10) @(negedge clk);
+    check(dut.holdings_flat[31:0], 1, "one SPY share bought");
+    check(dut.cash_cents, 400_000, "cash after buy");
+    repeat (CLK_FREQ / 50 + 10) @(negedge clk);
+    check(dut.holdings_flat[31:0], 1, "held buy switch only trades once");
+    sw[15] = 0;
+    repeat (CLK_FREQ / 50 + 10) @(negedge clk);
+    send_packet(8'h00, 32'd650_000);
+    check(dut.total_cents[63:0], 1_050_000, "holding marked to latest price");
+    @(negedge clk) sw[12] = 1;
+    repeat (CLK_FREQ / 50 + 10) @(negedge clk);
+    check(dut.holdings_flat[31:0], 0, "SPY share sold");
+    check(dut.cash_cents, 1_050_000, "sale uses latest quote");
+    sw[12] = 0;
+    repeat (CLK_FREQ / 50 + 10) @(negedge clk);
+
+    // 4. Market closed at 17:00: new prices are ignored
     send_packet(8'h10, {8'd17, 8'd0, 8'd0, 8'd0});
     check(led[0], 0, "market closed LED");
     send_packet(8'h00, 32'd123_456);
-    check(dut.prices_flat[31:0], 600_000, "price frozen while closed");
+    check(dut.prices_flat[31:0], 650_000, "price frozen while closed");
 
-    // 4. Key 2 on the keyboard picks QQQ for the chart, key 3 picks DIA
+    // 5. Key 2 on the keyboard picks QQQ for the chart, key 3 picks DIA
     check(dut.sel_index, 0, "chart starts on SPY");
     send_key(8'h1E);
     check(dut.sel_index, 1, "key 2 -> chart QQQ");
     send_key(8'h26);
     check(dut.sel_index, 2, "key 3 -> chart DIA");
 
-    // 5. Flipping SW0 still works after a key (last change wins)
+    // 6. Flipping SW0 still works after a key (last change wins).
+    //    The switches are debounced for 20 ms (CLK_FREQ / 50 clocks).
     sw[0] = 1;
-    repeat (5) @(posedge clk);
+    repeat (CLK_FREQ / 50 + 10) @(posedge clk);
     check(dut.sel_index, 1, "SW0 on -> chart QQQ");
 
     finish;

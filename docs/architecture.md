@@ -1,6 +1,6 @@
 # Architecture
 
-How the Verilog modules connect. This version has the New York clock, the UART price feed, and the VGA display with a price chart. Trading (buttons, portfolio, strategies) was removed for now.
+How the Verilog modules connect. This version has the New York clock, the UART price feed, the VGA display with a price chart, a USB keyboard to pick the chart, and paper trading with the switches.
 
 ## Block Diagram
 
@@ -44,6 +44,8 @@ How the Verilog modules connect. This version has the New York clock, the UART p
 | `chart_view` | `src/chart_view.v` | sequential | Draws the chart of the selected index on top of the text |
 | `udiv` | `src/udiv.v` | sequential | Divider, 32 clocks (chart scale) |
 | `keyboard` | `src/keyboard.v` | sequential | USB keyboard (as PS/2): keys 1 / 2 / 3 pick the chart |
+| `trade_controls` | `src/trade_controls.v` | sequential | Debounces the switches (20 ms); quantity, one buy or sell pulse per raise |
+| `portfolio` | `src/portfolio.v` | sequential | Cash, shares, total value; checks each order (open market, quote, cash, shares) |
 | `bin_to_bcd` | `src/bin_to_bcd.v` | combinational | Binary to decimal digits, for the displays |
 | `seven_seg` | `src/seven_seg.v` | sequential | Drives the 8-digit 7-segment display |
 | `vga_sync` | `src/vga_sync.v` | sequential | 640x480 at 60 Hz timing |
@@ -88,7 +90,10 @@ The board drops a packet with a bad checksum, turns on LED 4, and waits for the 
 | Control | Job |
 |---|---|
 | Keys 1 / 2 / 3 | Chart SPY / QQQ / DIA (USB keyboard in the USB HOST port) |
-| SW1-SW0 | Also pick the chart: 0 SPY, 1 QQQ, 2 or 3 DIA (whichever changed last wins) |
+| SW1-SW0 | Also pick the chart: 0 SPY, 1 QQQ, 2 or 3 DIA (whichever changed last wins). Trades use the same index. |
+| SW11-SW2 | Order quantity minus 1 (all off = 1 share, all on = 1,024) |
+| SW15 | Raise to buy (one order per raise) |
+| SW12 | Raise to sell (one order per raise) |
 | SW13 | Demo mode: the clock runs 60 times faster |
 | SW14 | 7-segment display shows the countdown, not the clock |
 | CPU RESET | Reset |

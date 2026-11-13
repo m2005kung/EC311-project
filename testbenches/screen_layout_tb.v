@@ -23,6 +23,12 @@ module screen_layout_tb(
     reg [1:0] sel_index = 0;
     reg [31:0] axis_hi = 60_412, axis_lo = 59_900;
 
+    reg [63:0] cash_cents = 1_000_000;
+    reg [65:0] total_cents = 1_234_567;
+    reg [95:0] holdings_flat = {32'd3, 32'd2, 32'd1};
+    reg [10:0] trade_quantity = 1024;
+    reg [2:0] trade_status = 3;
+
     wire [7:0] char_code;
     wire [11:0] char_color;
 
@@ -41,6 +47,11 @@ module screen_layout_tb(
         .sel_index       (sel_index),
         .axis_hi         (axis_hi),
         .axis_lo         (axis_lo),
+        .cash_cents      (cash_cents),
+        .total_cents     (total_cents),
+        .holdings_flat   (holdings_flat),
+        .trade_quantity  (trade_quantity),
+        .trade_status    (trade_status),
         .char_code       (char_code),
         .char_color      (char_color)
     );
@@ -138,6 +149,29 @@ module screen_layout_tb(
     check(line[8*10-1:0] == "   $599.00", 1, "chart bottom price");
     read_text(28, 10, 4);
     check(line[8*4-1:0] == "9:30", 1, "time label");
+
+    read_text(5, 0, 12);
+    check(line == "BUYING POWER", 1, "buying power label");
+    read_text(5, 26, 9);
+    check(line == "$10000.00", 1, "cash amount");
+    read_text(5, 64, 9);
+    check(line == "$12345.67", 1, "total value");
+    cash_cents = 0;
+    total_cents = {66{1'b1}};
+    read_text(5, 30, 5);
+    check(line == "$0.00", 1, "zero cash");
+    read_text(5, 51, 22);
+    check(line == "$737869762948382064.63", 1, "full-width total value");
+    read_text(8, 36, 10);
+    check(line == "0000000001", 1, "SPY shares");
+    read_text(9, 36, 10);
+    check(line == "0000000002", 1, "QQQ shares");
+    read_text(10, 36, 10);
+    check(line == "0000000003", 1, "DIA shares");
+    read_text(20, 60, 4);
+    check(line == "1024", 1, "order quantity");
+    read_text(6, 0, 17);
+    check(line == "INSUFFICIENT CASH", 1, "rejection message");
 
     finish;
     end

@@ -38,6 +38,11 @@ module screen_layout(
     input      [1:0]  sel_index,      // index on the chart
     input      [31:0] axis_hi,        // cents at the chart top
     input      [31:0] axis_lo,        // cents at the chart bottom
+    input      [63:0] cash_cents,
+    input      [65:0] total_cents,
+    input      [95:0] holdings_flat,
+    input      [10:0] trade_quantity,
+    input      [2:0] trade_status,
     // To vga_text
     output reg [7:0]  char_code,      // ASCII code for this cell
     output reg [11:0] char_color      // {r, g, b} for this cell
@@ -71,6 +76,23 @@ module screen_layout(
     bin_to_bcd #(.BIN_W(32), .DIGITS(10)) bcd_p2  (.bin(prices_flat[95:64]), .bcd(p2_bcd));
     bin_to_bcd #(.BIN_W(32), .DIGITS(10)) bcd_ahi (.bin(axis_hi),            .bcd(ahi_bcd));
     bin_to_bcd #(.BIN_W(32), .DIGITS(10)) bcd_alo (.bin(axis_lo),            .bcd(alo_bcd));
+
+    wire [79:0] cash_bcd, total_bcd;
+    wire [119:0] shares_bcd;
+    wire [15:0] quantity_bcd;
+
+    bin_to_bcd #(.BIN_W(64), .DIGITS(20)) bcd_cash (.bin(cash_cents), .bcd(cash_bcd));
+    bin_to_bcd #(.BIN_W(66), .DIGITS(20)) bcd_total (.bin(total_cents), .bcd(total_bcd));
+    bin_to_bcd #(.BIN_W(11), .DIGITS(4)) bcd_quantity (.bin(trade_quantity), .bcd(quantity_bcd));
+
+    genvar stock;
+    generate
+        for (stock = 0; stock < 3; stock = stock + 1) begin : share_digits
+            bin_to_bcd #(.BIN_W(32), .DIGITS(10)) bcd_shares (
+                .bin(holdings_flat[32*stock +: 32]), .bcd(shares_bcd[40*stock +: 40])
+            );
+        end
+    endgenerate
 
     // Character i (0 = leftmost) of a string that is len characters long
     function [7:0] text_at(input [8*32-1:0] str, input [5:0] len, input [6:0] i);
@@ -172,6 +194,41 @@ module screen_layout(
 
     wire market_open = (market_state == 2'd2) || (market_state == 2'd3);
 
+    // Format a right-aligned 22-column dollar amount with two decimal digits.
+    function [7:0] account_at(input [79:0] digits, input [4:0] position);
+        integer i;
+        integer dollar_position;
+        begin
+            dollar_position = 17;
+            for (i = 3; i < 20; i = i + 1)
+                if (digits[4*i +: 4] != 0)
+                    dollar_position = 19 - i;
+
+            if (position < dollar_position)
+                account_at = SPACE;
+            else if (position == dollar_position)
+                account_at = "$";
+            else if (position < 19)
+                account_at = "0" + digits[4*(20-position) +: 4];
+            else if (position == 19)
+                account_at = ".";
+            else
+                account_at = "0" + digits[4*(21-position) +: 4];
+        end
+    endfunction
+
+    reg [8*24-1:0] order_message;
+    always @* begin
+        case (trade_status)
+            3'd0: order_message = "READY                   ";
+            3'd1: order_message = "ORDER FILLED            ";
+            3'd2: order_message = "CLOSED / WAIT FOR QUOTE ";
+            3'd3: order_message = "INSUFFICIENT CASH       ";
+            3'd4: order_message = "INSUFFICIENT SHARES     ";
+            default: order_message = "INVALID ORDER           ";
+        endcase
+    end
+
     // Character for each cell. Blank and white unless a row says otherwise.
     always @(*) begin
         char_code  = SPACE;
@@ -204,12 +261,33 @@ module screen_layout(
                 else if (char_col >= 32 && char_col < 40)
                     char_code = hms_at(cdh_bcd, cdm_bcd, cds_bcd, char_col - 32);
             end
+            5'd5: begin
+                if (char_col < 12)
+                    char_code = text_at("BUYING POWER", 12, char_col);
+                else if (char_col >= 13 && char_col < 35) begin
+                    char_code = account_at(cash_bcd, char_col - 13);
+                    char_color = GREEN;
+                end else if (char_col >= 39 && char_col < 50)
+                    char_code = text_at("TOTAL VALUE", 11, char_col - 39);
+                else if (char_col >= 51 && char_col < 73) begin
+                    char_code = account_at(total_bcd, char_col - 51);
+                    char_color = GREEN;
+                end
+            end
+            5'd6: begin
+                if (char_col < 24) begin
+                    char_code = text_at(order_message, 24, char_col);
+                    char_color = (trade_status <= 1) ? CYAN : RED;
+                end
+            end
             5'd7: begin
                 char_color = CYAN;
                 if (char_col >= 2 && char_col < 7)
                     char_code = text_at("INDEX", 5, char_col - 2);
                 else if (char_col >= 27 && char_col < 32)
                     char_code = text_at("PRICE", 5, char_col - 27);
+                else if (char_col >= 36 && char_col < 42)
+                    char_code = text_at("SHARES", 6, char_col - 36);
             end
             5'd8, 5'd9, 5'd10: begin
                 if (char_col == 0 && row_index == sel_index) begin
@@ -220,6 +298,8 @@ module screen_layout(
                     char_code = text_at(index_name, 15, char_col - 2);
                 else if (char_col >= 18 && char_col < 32)
                     char_code = money_at(row_bcd, 31 - char_col);
+                else if (char_col >= 36 && char_col < 46)
+                    char_code = "0" + shares_bcd[40*row_index + 4*(45-char_col) +: 4];
             end
             5'd12: begin
                 if (char_col < 10)
@@ -237,6 +317,24 @@ module screen_layout(
                 if (char_col >= 60 && char_col < 76)
                     char_code = text_at("KEYS 1 2 3 OR SW", 16, char_col - 60);
             end
+            5'd16:
+                if (char_col >= 60 && char_col < 68)
+                    char_code = text_at("SW15 BUY", 8, char_col - 60);
+            5'd17:
+                if (char_col >= 60 && char_col < 69)
+                    char_code = text_at("SW12 SELL", 9, char_col - 60);
+            5'd19:
+                if (char_col >= 60 && char_col < 73)
+                    char_code = text_at("QTY SW11-2 +1", 13, char_col - 60);
+            5'd20: begin
+                if (char_col >= 60 && char_col < 64)
+                    char_code = "0" + quantity_bcd[4*(63-char_col) +: 4];
+                else if (char_col >= 65 && char_col < 71)
+                    char_code = text_at("SHARES", 6, char_col - 65);
+            end
+            5'd22:
+                if (char_col >= 60 && char_col < 73)
+                    char_code = text_at("LOW THEN HIGH", 13, char_col - 60);
             5'd27: begin
                 if (char_col < 10)
                     char_code = money_at(alo_bcd, 9 - char_col);

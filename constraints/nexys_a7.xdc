@@ -112,3 +112,6 @@ set_false_path -from [get_cells -hier -filter {NAME =~ *u_clock/*_reg*}] -to [ge
 ## The chart's price labels also change only once a frame, so the paths
 ## from them to the screen text are not timed either.
 set_false_path -from [get_cells -hier -filter {NAME =~ *u_chart_view/axis_*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
+
+## Portfolio registers feed the slow-changing account text.
+set_false_path -from [get_cells -hier -filter {NAME =~ *u_portfolio/*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
