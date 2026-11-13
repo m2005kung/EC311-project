@@ -29,6 +29,7 @@ Submission Contents
     chart_history.v           Each minute's closing price, for the chart
     chart_view.v              Draws the chart of the selected index
     udiv.v                    Divider (for the chart scale)
+    keyboard.v                USB keyboard: keys 1 2 3 pick the chart
     vga_sync.v                640x480 60 Hz VGA timing
     vga_text.v                80 x 30 text grid on the VGA screen
     font_rom.v                Character bitmaps (loads font_8x16.mem)
@@ -57,6 +58,7 @@ Module Hierarchy
   |-- uart_rx         (u_uart_rx)
   |-- packet_parser   (u_packet_parser)
   |-- price_store     (u_price_store)
+  |-- keyboard        (u_keyboard)
   |-- vga_sync        (u_vga_sync)
   |-- chart_history   (u_chart_hist)
   |-- chart_view      (u_chart_view)
@@ -72,7 +74,9 @@ Inputs
 ------
   USB-UART   Price and time packets from host/replay.py
   CPU RESET  Reset (the board also resets itself after programming)
-  SW1-0      Index on the chart: 0 SPY, 1 QQQ, 2 or 3 DIA
+  Keyboard   Keys 1 / 2 / 3 pick the chart (SPY / QQQ / DIA). Plain wired
+             USB keyboard in the USB HOST port.
+  SW1-0      Also pick the chart: 0 SPY, 1 QQQ, 2 or 3 DIA (last change wins)
   SW13       Demo mode: the clock runs 60 times faster
   SW14       7-segment display shows the countdown, not the clock
 

@@ -43,6 +43,7 @@ How the Verilog modules connect. This version has the New York clock, the UART p
 | `chart_history` | `src/chart_history.v` | sequential | Each minute's close for each index (block RAM), and the day's range |
 | `chart_view` | `src/chart_view.v` | sequential | Draws the chart of the selected index on top of the text |
 | `udiv` | `src/udiv.v` | sequential | Divider, 32 clocks (chart scale) |
+| `keyboard` | `src/keyboard.v` | sequential | USB keyboard (as PS/2): keys 1 / 2 / 3 pick the chart |
 | `bin_to_bcd` | `src/bin_to_bcd.v` | combinational | Binary to decimal digits, for the displays |
 | `seven_seg` | `src/seven_seg.v` | sequential | Drives the 8-digit 7-segment display |
 | `vga_sync` | `src/vga_sync.v` | sequential | 640x480 at 60 Hz timing |
@@ -86,7 +87,8 @@ The board drops a packet with a bad checksum, turns on LED 4, and waits for the 
 
 | Control | Job |
 |---|---|
-| SW1-SW0 | Index on the chart: 0 SPY, 1 QQQ, 2 or 3 DIA |
+| Keys 1 / 2 / 3 | Chart SPY / QQQ / DIA (USB keyboard in the USB HOST port) |
+| SW1-SW0 | Also pick the chart: 0 SPY, 1 QQQ, 2 or 3 DIA (whichever changed last wins) |
 | SW13 | Demo mode: the clock runs 60 times faster |
 | SW14 | 7-segment display shows the countdown, not the clock |
 | CPU RESET | Reset |

@@ -19,7 +19,7 @@
 //   row 4: state in 8-17, "CLOSES IN" / "OPENS IN" in 22-31, countdown in 32-39
 //   rows 8-10: ">" (the charted index) in 0, name in 2-16, price in 18-31
 //   rows 12 and 27: chart top and bottom prices in 0-9
-//   rows 13-14: chart name and how to switch it, columns 60-79
+//   rows 13-14: chart name and how to switch it (keys 1 2 3 or SW1-0), columns 60-79
 // screen_layout_tb checks these positions, so change both together.
 module screen_layout(
     input      [6:0]  char_col,       // 0-79
@@ -235,7 +235,7 @@ module screen_layout(
             end
             5'd14: begin
                 if (char_col >= 60 && char_col < 76)
-                    char_code = text_at("SW1-0 PICKS IT  ", 16, char_col - 60);
+                    char_code = text_at("KEYS 1 2 3 OR SW", 16, char_col - 60);
             end
             5'd27: begin
                 if (char_col < 10)

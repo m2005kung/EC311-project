@@ -3,7 +3,8 @@
 // Testbench for top (the whole system).
 // Sends time and price packets over UART and checks the clock, the
 // market LED, and the stored price, then closes the market and checks
-// that prices are frozen.
+// that prices are frozen. Then presses keys on the keyboard lines and
+// flips SW0 to check which index the chart shows.
 module top_tb(
     );
     // Small clock frequency so the 1 Hz tick is fast
@@ -12,6 +13,7 @@ module top_tb(
     localparam CLKS_PER_BIT = CLK_FREQ / BAUD;
 
     reg clk = 0, cpu_rst_n = 0;
+    reg ps2_clk = 1, ps2_data = 1;   // USB keyboard lines (idle high)
     reg [15:0] sw;   // set to 0 after time 0 (see below)
     reg uart_rx_in = 1;
     wire [15:0] led;
@@ -34,7 +36,9 @@ module top_tb(
         .vga_b     (vga_b),
         .vga_hs    (vga_hs),
         .vga_vs    (vga_vs),
-        .uart_rx_in(uart_rx_in)
+        .uart_rx_in(uart_rx_in),
+        .ps2_clk   (ps2_clk),
+        .ps2_data  (ps2_data)
     );
 
     integer errors = 0;
@@ -87,6 +91,23 @@ module top_tb(
     end
     endtask
 
+    // One keyboard code on the PS/2 lines: start, 8 bits, odd parity, stop
+    task send_key(input [7:0] code);
+    integer k;
+    reg [10:0] bits;
+    begin
+    bits = {1'b1, ~^code, code, 1'b0};
+    for (k = 0; k < 11; k = k + 1) begin
+        ps2_data = bits[k];
+        repeat (20) @(posedge clk);
+        ps2_clk = 0;
+        repeat (20) @(posedge clk);
+        ps2_clk = 1;
+    end
+    repeat (50) @(posedge clk);
+    end
+    endtask
+
     initial begin
     $dumpfile("top_tb.vcd");
     $dumpvars(1, top_tb);   // top-level signals only, to keep the file small
@@ -110,6 +131,18 @@ module top_tb(
     check(led[0], 0, "market closed LED");
     send_packet(8'h00, 32'd123_456);
     check(dut.prices_flat[31:0], 600_000, "price frozen while closed");
+
+    // 4. Key 2 on the keyboard picks QQQ for the chart, key 3 picks DIA
+    check(dut.sel_index, 0, "chart starts on SPY");
+    send_key(8'h1E);
+    check(dut.sel_index, 1, "key 2 -> chart QQQ");
+    send_key(8'h26);
+    check(dut.sel_index, 2, "key 3 -> chart DIA");
+
+    // 5. Flipping SW0 still works after a key (last change wins)
+    sw[0] = 1;
+    repeat (5) @(posedge clk);
+    check(dut.sel_index, 1, "SW0 on -> chart QQQ");
 
     finish;
     end

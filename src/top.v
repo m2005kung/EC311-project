@@ -3,7 +3,9 @@
 // Top level for the Wall Street Trading Clock and Market Dashboard
 // on the Nexys A7-100T. It connects every module to the board pins
 // (see constraints/nexys_a7.xdc).
-// SW1-0 pick the index on the chart: 0 SPY, 1 QQQ, 2 or 3 DIA.
+// Keys 1 / 2 / 3 on a USB keyboard (USB HOST port) pick the index on the
+// chart: SPY / QQQ / DIA. SW1-0 also pick it (0 SPY, 1 QQQ, 2 or 3 DIA);
+// whichever changed last wins.
 // SW13 is demo mode (the clock runs 60 times faster).
 // SW14 makes the 7-seg show the countdown, not the clock.
 // LED0 is market open, LED2-1 show market_state, LED4 is a packet error.
@@ -28,7 +30,9 @@ module top #(
     output [3:0]  vga_b,
     output        vga_hs,
     output        vga_vs,
-    input         uart_rx_in    // serial data from the host computer
+    input         uart_rx_in,   // serial data from the host computer
+    input         ps2_clk,      // USB keyboard clock, from the USB HOST port
+    input         ps2_data      // USB keyboard data
     );
 
     localparam NUM_INDEXES = 3;
@@ -176,13 +180,29 @@ module top #(
         .y         (px_y)
     );
 
-    // SW1-0 pick the index on the chart, synced to the clock
-    reg [1:0] sel_s0 = 0, sel_s1 = 0;
+    // Pick the index on the chart: keys 1 / 2 / 3, or SW1-0.
+    // Whichever changed last wins, so the switches still work without a keyboard.
+    wire [1:0] kb_sel;
+    keyboard #(CLK_FREQ) u_keyboard(clk, rst, ps2_clk, ps2_data, kb_sel);
+
+    reg [1:0] sw_s0 = 0, sw_s1 = 0;      // SW1-0, synced to the clock
     always @(posedge clk) begin
-        sel_s0 <= sw[1:0];
-        sel_s1 <= sel_s0;
+        sw_s0 <= sw[1:0];
+        sw_s1 <= sw_s0;
     end
-    wire [1:0] sel_index = (sel_s1 == 2'd3) ? 2'd2 : sel_s1;
+    wire [1:0] sw_sel = (sw_s1 == 2'd3) ? 2'd2 : sw_s1;
+
+    reg [1:0] sel_index = 0, kb_prev = 0, sw_prev = 0;
+    always @(posedge clk) begin
+        kb_prev <= kb_sel;
+        sw_prev <= sw_sel;
+        if (rst)
+            sel_index <= sw_sel;
+        else if (kb_sel != kb_prev)
+            sel_index <= kb_sel;
+        else if (sw_sel != sw_prev)
+            sel_index <= sw_sel;
+    end
 
     // Price history and the chart of the selected index
     wire [10:0] hist_addr;

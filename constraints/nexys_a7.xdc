@@ -80,6 +80,11 @@ set_property -dict { PACKAGE_PIN D8  IOSTANDARD LVCMOS33 } [get_ports {vga_b[3]}
 set_property -dict { PACKAGE_PIN B11 IOSTANDARD LVCMOS33 } [get_ports vga_hs]
 set_property -dict { PACKAGE_PIN B12 IOSTANDARD LVCMOS33 } [get_ports vga_vs]
 
+## USB keyboard (USB HOST port, sent to the FPGA as PS/2).
+## PULLUP keeps both lines high when no keyboard is plugged in.
+set_property -dict { PACKAGE_PIN F4  IOSTANDARD LVCMOS33 PULLUP true } [get_ports ps2_clk]
+set_property -dict { PACKAGE_PIN B2  IOSTANDARD LVCMOS33 PULLUP true } [get_ports ps2_data]
+
 ## USB-UART: data from the host computer to the FPGA
 set_property -dict { PACKAGE_PIN C4  IOSTANDARD LVCMOS33 } [get_ports uart_rx_in]
 

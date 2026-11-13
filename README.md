@@ -90,6 +90,7 @@ Block diagram, packet format, and board controls: [docs/architecture.md](docs/ar
 | `chart_history` | Each minute's closing price for each index |
 | `chart_view` | Draws the chart of the selected index |
 | `udiv` | Divider (chart scale) |
+| `keyboard` | USB keyboard: keys 1 / 2 / 3 pick the chart |
 | `bin_to_bcd` | Binary to decimal digits for the displays |
 | `seven_seg` | 7-segment display driver |
 | `vga_sync` | 640x480 VGA timing |
