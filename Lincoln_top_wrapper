@@ -1,0 +1,49 @@
+
+module lincoln_top_wrapper (
+    input wire clk,                  // System clock
+    input wire rst_n,                // Active-low reset
+    input wire rx_data_valid,        // Raw serial data valid from Matthew's stream
+    input wire [7:0] rx_byte,        // Raw serial byte
+    input wire debug_pause_switch,   // Manual switch to pause data feed for grading/testing
+    
+    // Board Outputs
+    output wire [7:0] parsed_data_out, // Data passed to Rad / Dylan / Caleb
+    output wire data_ready_out,        // Data ready strobe
+    output wire flow_control_rts,      // Flow control back to sender
+    output wire [3:0] debug_leds       // Onboard LEDs for error-tracing and buffer status
+);
+
+//Note to Self: Above lines are the top level wrapper module that ties sync logic directly to the physical FPGA board pins. Brings in system clcoks, rests, raw serial byte, and a physical switch (debug_pause_switch) for testing, while mapping out outputs to the rest of the team and onboard error-tracing LEDs.
+
+    // Internal wires for sync module
+    wire [7:0] sync_parsed_data;
+    wire sync_data_ready;
+    wire sync_flow_pause;
+
+    // Gated data valid signal for manual pause/step debug mode
+    wire gated_rx_valid;
+    assign gated_rx_valid = rx_data_valid & (~debug_pause_switch);
+    
+    //Note to self: Declares internal wires to connect submodules and create gated_rx_valid. 
+    //Note to self pt 2: Ensures that if you flip debug_pause_switch during a presentation, incomng data gets frozen so you can step through inputs manually
+
+    // Instantiate the system_sync module you built
+    system_sync u_sync (
+        .clk(clk),
+        .rst_n(rst_n),
+        .rx_data_valid(gated_rx_valid),
+        .rx_byte(rx_byte),
+        .parsed_data(sync_parsed_data),
+        .data_ready(sync_data_ready),
+        .flow_control_pause(sync_flow_pause)
+    );
+    
+    //Note to self: Plugs in your core system_sync module, feeding it the gated data stream and capturing its cleaned-up outputs.
+
+    // Drive outputs
+    assign parsed_data_out = sync_parsed_data;
+    assign data_ready_out  = sync_data_ready;
+    assign flow_control_rts = sync_flow_pause;
+
+    // Error-Tracing & Status LEDs:
+    // LED[0]: Flow control active (buffer getting full)
