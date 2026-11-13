@@ -1,1 +1,89 @@
+module system_sync (
+    input wire clk,
+    input wire rst_n,
+    input wire rx_data_valid,
+    input wire [7:0] rx_byte,
+    
+    // Output to downstream parsing logic
+    output reg [7:0] parsed_data,
+    output reg data_ready,
+    
+    // Flow control output back to sender (e.g., RTS signal)
+    output reg flow_control_pause
+);
+    //Note to self: The above lines declare the module named system_sunc, and its input/output ports. There's a clock (clk). active low reset (rst_n), an incoming data valid flag (rx_Data_valid), and an 8 bit incoming data byte(rx_byte)
+    //NOte to self pt2: The output cleans the data (parsed_data), a pulse indicating data is ready (data_ready), and a flow control signal (flow_control_pause) to pause the sender if buffer gets too full.
 
+    // State definitions for packet framing
+    parameter IDLE    = 2'b00;
+    parameter RECEIVE = 2'b01;
+    parameter PACKET_OK = 2'b10;
+
+    reg [1:0] state;
+    
+    // Simple internal buffer / counter for overflow monitoring
+    reg [3:0] byte_counter;
+    
+    //Note to self: The above lines define the states for our packet-framing state machine (IDLE, RECEIVE, PACKET_OK), a register to track the current state, and a 4-bit byte_counter to monitor how many bytes are currently being processed.
+    
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            state <= IDLE;
+            parsed_data <= 8'h00;
+            data_ready <= 1'b0;
+            flow_control_pause <= 1'b0;
+            byte_counter <= 4'h0;
+        end else begin
+            data_ready <= 1'b0;
+            
+     //Note to self: The main sequential block triggered on every rising clock edge or active-low reset. If the reset button is pressed (!rst_n), everything resets back to the IDLE state with zeroed-out registers. Otherwise, data_ready defaults to low for each new clock cycle unless explicitly set.
+            
+            // Example flow control check: if counter gets high, pause transmission
+            if (byte_counter >= 4'hC) begin
+                flow_control_pause <= 1'b1; // Signal buffer is getting full
+            end else begin
+                flow_control_pause <= 1'b0;
+            end
+            
+     // Note to Self: Implements buffer overflow protection. If the byte_counter reaches 12 (4'hC) or more, it triggers flow_control_pause high to tell the sender to slow down or wait.
+
+            case (state)
+                IDLE: begin
+                    // Wait for start-of-frame byte (e.g., 0xFF)
+                    if (rx_data_valid && (rx_byte == 8'hFF)) begin
+                        state <= RECEIVE;
+                        byte_counter <= 4'h0;
+                    end
+                end
+
+    //Note to Self: The state machine's IDLE state. It waits until incoming data is valid and matches the start-of-frame byte (0xFF). Once found, it shifts to the RECEIVE state and resets the byte counter.
+
+
+                RECEIVE: begin
+                    if (rx_data_valid) begin
+                        if (rx_byte == 8'hEE) begin
+                            // End-of-frame byte reached
+                            state <= PACKET_OK;
+                        end else begin
+                            parsed_data <= rx_byte;
+                            data_ready <= 1'b1;
+                            byte_counter <= byte_counter + 1;
+                        end
+                    end
+                end
+
+    //Note to self: The recieve state, it captures incoming bytes, checks if it has hit the end-of-frame byte(0EE), and if it does, moves on to Packet_OK. Otherwise, it passes data through via parsed_data, pulses data_ready, and increments the byte counter.
+
+                PACKET_OK: begin
+                    state <= IDLE;
+                    byte_counter <= 4'h0;
+                end
+
+                default: state <= IDLE;
+            endcase
+        end
+    end
+    
+    //Note to self: Tje Packet_OK state wraps up the current packet, transitions back to IDLE to look for the next frame, and closes out the module blocks.
+
+endmodule
