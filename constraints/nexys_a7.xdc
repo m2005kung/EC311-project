@@ -93,17 +93,6 @@ set_property CONFIG_MODE SPIx4 [current_design]
 set_property BITSTREAM.CONFIG.SPI_BUSWIDTH 4 [current_design]
 set_property BITSTREAM.CONFIG.CONFIGRATE 33 [current_design]
 
-## Timing exceptions for the VGA text path
-## The pixel position (x, y) changes once every 4 clocks (25 MHz pixel clock),
-## and the font ROM address is used 3 clocks later, so that path gets 3 clocks.
-set_multicycle_path -setup 3 -from [get_cells -hier -filter {NAME =~ *u_vga_sync/x_reg* || NAME =~ *u_vga_sync/y_reg*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
-set_multicycle_path -hold 2  -from [get_cells -hier -filter {NAME =~ *u_vga_sync/x_reg* || NAME =~ *u_vga_sync/y_reg*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
-## Prices and the clock change about once a second. Turning them into decimal
-## digits for the screen takes more than one 10 ns clock, but the values stay
-## the same for millions of clocks, so these paths are not timed.
-set_false_path -from [get_cells -hier -filter {NAME =~ *u_price_store/price_reg*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
-set_false_path -from [get_cells -hier -filter {NAME =~ *u_clock/*_reg*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
-
-## The chart's price labels also change only once a frame, so the paths
-## from them to the screen text are not timed either.
-set_false_path -from [get_cells -hier -filter {NAME =~ *u_chart_view/axis_*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
+## V11 palette/framebuffer renderer replaces the old VGA text datapath.
+## Legacy multicycle and false-path constraints were removed because they target
+## uninstantiated modules. Verify 100MHz timing with Vivado after synthesis.

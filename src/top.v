@@ -75,7 +75,7 @@ module top #(
     wire [5:0] ss;
     wire [2:0] weekday;
 
-    clock u_clock (
+    clock #(.RESET_HH(9), .RESET_MM(31), .RESET_SS(5), .RESET_WEEKDAY(3)) u_clock (
         .clk        (clk),
         .rst        (rst),
         .sec_tick   (sec_tick),
@@ -129,7 +129,7 @@ module top #(
         .clk          (clk),
         .rst          (rst),
         .byte_in      (rx_byte),
-        .byte_valid   (rx_valid),
+        .byte_valid   (rx_valid && !sw[15]),
         .price_valid  (pkt_price_valid),
         .price_index  (pkt_price_index),
         .price_cents  (pkt_price_cents),
@@ -145,7 +145,7 @@ module top #(
     wire                      price_update;
     wire [1:0]                update_index;
 
-    price_store u_price_store (
+    price_store #(.RESET_PRICE_0(32'd60006), .RESET_PRICE_1(32'd53090), .RESET_PRICE_2(32'd42818)) u_price_store (
         .clk         (clk),
         .rst         (rst),
         .freeze      (~market_open),
@@ -184,102 +184,49 @@ module top #(
     end
     wire [1:0] sel_index = (sel_s1 == 2'd3) ? 2'd2 : sel_s1;
 
-    // Price history and the chart of the selected index
-    wire [10:0] hist_addr;
-    wire [31:0] hist_data;
-    wire        meta_has;
-    wire [8:0]  meta_first, meta_last;
-    wire [31:0] meta_min, meta_max;
+    // V11 appearance renderer. The original screen_layout/chart_view/vga_text
+    // files remain in src/ for reference and their existing testbenches.
+    // sw[15] enables keyboard navigation via the existing USB-UART port.
+    // In that mode the UART packet parser is disabled to avoid corruption.
+    wire [3:0] ui_focus;
+    wire [1:0] ui_index;
+    wire [2:0] ui_range;
+    wire ui_line, ui_modal, ui_sell, ui_dollars;
+    wire [15:0] ui_quantity;
 
-    chart_history u_chart_hist (
-        .clk         (clk),
-        .rst         (rst),
-        .price_update(price_update),
-        .update_index(update_index),
-        .prices_flat (prices_flat),
-        .hh          (hh),
-        .mm          (mm),
-        .market_open (market_open),
-        .rd_addr     (hist_addr),
-        .rd_data     (hist_data),
-        .meta_index  (sel_index),
-        .meta_has    (meta_has),
-        .meta_first  (meta_first),
-        .meta_last   (meta_last),
-        .meta_min    (meta_min),
-        .meta_max    (meta_max)
+    v11_keyboard u_v11_keyboard (
+        .clk(clk), .rst(rst), .enable(sw[15]),
+        .rx_byte(rx_byte), .rx_valid(rx_valid),
+        .focus(ui_focus), .index_sel(ui_index),
+        .range_sel(ui_range), .line_mode(ui_line),
+        .modal(ui_modal), .sell_mode(ui_sell),
+        .dollars_mode(ui_dollars), .quantity(ui_quantity)
     );
 
-    wire        chart_on;
-    wire [11:0] chart_rgb;
-    wire [31:0] axis_hi, axis_lo;
+    reg [2:0] price_seen = 3'b000;
+    always @(posedge clk) begin
+        if (rst) price_seen <= 3'b000;
+        else if (price_update && update_index < 3)
+            price_seen[update_index] <= 1'b1;
+    end
 
-    chart_view u_chart_view (
-        .clk       (clk),
-        .rst       (rst),
-        .sel_index (sel_index),
-        .pixel_tick(pixel_tick),
-        .x         (px_x),
-        .y         (px_y),
-        .meta_has  (meta_has),
-        .meta_first(meta_first),
-        .meta_last (meta_last),
-        .meta_min  (meta_min),
-        .meta_max  (meta_max),
-        .hist_addr (hist_addr),
-        .hist_data (hist_data),
-        .chart_on  (chart_on),
-        .chart_rgb (chart_rgb),
-        .axis_hi   (axis_hi),
-        .axis_lo   (axis_lo)
+    wire [1:0] display_index = sw[15] ? ui_index : sel_index;
+    v11_dashboard u_v11_dashboard (
+        .clk(clk), .rst(rst), .pixel_tick(pixel_tick),
+        .video_on(video_on), .x(px_x), .y(px_y),
+        .hsync_in(hsync_raw), .vsync_in(vsync_raw),
+        .hh(hh), .mm(mm), .ss(ss),
+        .market_state(market_state),
+        .cd_hh(cd_hh), .cd_mm(cd_mm), .cd_ss(cd_ss),
+        .prices_flat(prices_flat), .price_seen(price_seen),
+        .selected(display_index),
+        .range_sel(sw[15] ? ui_range : 3'd4),
+        .line_mode(sw[15] ? ui_line : sw[2]),
+        .focus(ui_focus), .keyboard_enabled(sw[15]),
+        .modal(sw[15] && ui_modal), .sell_mode(ui_sell),
+        .dollars_mode(ui_dollars), .quantity(ui_quantity),
+        .rgb({vga_r,vga_g,vga_b}), .hs(vga_hs), .vs(vga_vs)
     );
-
-    wire [6:0]  char_col;
-    wire [4:0]  char_row;
-    wire [7:0]  char_code;
-    wire [11:0] char_color;
-
-    screen_layout u_screen_layout (
-        .char_col        (char_col),
-        .char_row        (char_row),
-        .hh              (hh),
-        .mm              (mm),
-        .ss              (ss),
-        .weekday         (weekday),
-        .market_state    (market_state),
-        .cd_hh           (cd_hh),
-        .cd_mm           (cd_mm),
-        .cd_ss           (cd_ss),
-        .prices_flat     (prices_flat),
-        .sel_index       (sel_index),
-        .axis_hi         (axis_hi),
-        .axis_lo         (axis_lo),
-        .char_code       (char_code),
-        .char_color      (char_color)
-    );
-
-    wire [11:0] text_rgb;
-
-    vga_text u_vga_text (
-        .clk       (clk),
-        .rst       (rst),
-        .pixel_tick(pixel_tick),
-        .video_on  (video_on),
-        .hsync_in  (hsync_raw),
-        .vsync_in  (vsync_raw),
-        .x         (px_x),
-        .y         (px_y),
-        .char_col  (char_col),
-        .char_row  (char_row),
-        .char_code (char_code),
-        .char_color(char_color),
-        .hsync_out (vga_hs),
-        .vsync_out (vga_vs),
-        .rgb       (text_rgb)
-    );
-
-    // The chart is drawn on top of the text
-    assign {vga_r, vga_g, vga_b} = chart_on ? chart_rgb : text_rgb;
 
     // 7-seg display: HH.MM.SS (clock), or the countdown when sw[14] is on
     wire [6:0] show_h = sw[14] ? cd_hh : {2'b00, hh};

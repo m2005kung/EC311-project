@@ -1,5 +1,8 @@
 # EC311 FPGA Project
 
+> **Rad V11 UI branch:** This ZIP includes the V11 dashboard renderer. See [CHANGES_V11.md](CHANGES_V11.md) for what is visually implemented, what uses demo data, UART/keyboard mode controls, and Vivado verification requirements.
+
+
 **Wall Street Trading Clock and Market Dashboard.** FPGA final project for EC 311 (Introduction to Digital Logic Design), Fall 2026.
 
 ## Team Members
