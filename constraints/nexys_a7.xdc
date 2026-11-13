@@ -9,13 +9,6 @@ create_clock -add -name sys_clk_pin -period 10.00 -waveform {0 5} [get_ports clk
 ## Reset: CPU RESET button, active low
 set_property -dict { PACKAGE_PIN C12 IOSTANDARD LVCMOS33 } [get_ports cpu_rst_n]
 
-## Buttons
-set_property -dict { PACKAGE_PIN N17 IOSTANDARD LVCMOS33 } [get_ports btn_c]
-set_property -dict { PACKAGE_PIN M18 IOSTANDARD LVCMOS33 } [get_ports btn_u]
-set_property -dict { PACKAGE_PIN P18 IOSTANDARD LVCMOS33 } [get_ports btn_d]
-set_property -dict { PACKAGE_PIN P17 IOSTANDARD LVCMOS33 } [get_ports btn_l]
-set_property -dict { PACKAGE_PIN M17 IOSTANDARD LVCMOS33 } [get_ports btn_r]
-
 ## Switches (sw[8] and sw[9] are on a 1.8 V bank)
 set_property -dict { PACKAGE_PIN J15 IOSTANDARD LVCMOS33 } [get_ports {sw[0]}]
 set_property -dict { PACKAGE_PIN L16 IOSTANDARD LVCMOS33 } [get_ports {sw[1]}]
@@ -111,9 +104,6 @@ set_multicycle_path -hold 2  -from [get_cells -hier -filter {NAME =~ *u_vga_sync
 set_false_path -from [get_cells -hier -filter {NAME =~ *u_price_store/price_reg*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
 set_false_path -from [get_cells -hier -filter {NAME =~ *u_clock/*_reg*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
 
-## The account numbers, the quantity, and the chart's price labels also
-## change rarely (on a trade, a switch, or once a frame), so the paths from
-## them to the screen text are not timed either.
-set_false_path -from [get_cells -hier -filter {NAME =~ *u_portfolio/*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
-set_false_path -from [get_cells -hier -filter {NAME =~ *u_ui_ctrl/*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
+## The chart's price labels also change only once a frame, so the paths
+## from them to the screen text are not timed either.
 set_false_path -from [get_cells -hier -filter {NAME =~ *u_chart_view/axis_*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]

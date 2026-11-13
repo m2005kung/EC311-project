@@ -18,7 +18,7 @@ TBD. Add the link here before the final deadline (12/9 midnight). The course pos
 
 ## Project Overview
 
-A New York market clock and a paper-trading game on the FPGA. The board shows the time, the market status, and prices for the S&P 500, NASDAQ, and Dow Jones. The user buys, sells, or holds with the board controls. The board tracks cash, holdings, portfolio value, and profit or loss as prices change. A Python script on the host computer sends price data to the board over UART.
+A New York market clock and price dashboard on the FPGA. A Python script on the host computer replays a trading day of SPY, QQQ, and DIA prices (ETFs that follow the S&P 500, NASDAQ-100, and Dow) to the board over UART. The board shows the time, the market status and countdown, the three prices, and a chart of one index on a VGA monitor, and the time on the 7-segment display. (Trading was removed for now.)
 
 Full plan, feature list, and open questions: [docs/project-overview.md](docs/project-overview.md)
 
@@ -82,26 +82,20 @@ Block diagram, packet format, and board controls: [docs/architecture.md](docs/ar
 |---|---|
 | `top` | Connects every module to the board pins |
 | `tick_gen` | 1 Hz tick (and the 60 Hz demo tick) |
-| `debounce` | Cleans the button inputs |
 | `clock` | Eastern time and day of the week |
 | `market_status` | Market state and the countdown to the open or close |
 | `uart_rx` | Receives bytes from the host computer |
 | `packet_parser` | Turns bytes into price and time packets |
 | `price_store` | Latest price of each index; frozen while the market is closed |
-| `ui_ctrl` | Index select, quantity presets, manual or automatic trades |
-| `portfolio` | Cash, holdings, and trade validation |
-| `portfolio_value` | Total value and profit/loss |
-| `strategy` | Stretch goal: automatic moving-average trades |
+| `chart_history` | Each minute's closing price for each index |
+| `chart_view` | Draws the chart of the selected index |
+| `udiv` | Divider (chart scale) |
 | `bin_to_bcd` | Binary to decimal digits for the displays |
 | `seven_seg` | 7-segment display driver |
 | `vga_sync` | 640x480 VGA timing |
 | `vga_text` | Draws the 80 x 30 text grid |
 | `font_rom` | Character bitmaps |
 | `screen_layout` | What text goes where on the screen |
-| `chart_history` | Per-minute prices, 5-minute candles, MA16, and Bollinger bands for each index |
-| `chart_view` | Draws the chart of the selected index, with the overlays |
-| `isqrt` | Square root (standard deviation for the bands) |
-| `udiv` | Divider (chart scale) |
 
 Each module is in `src/<module>.v`, and its testbench is `testbenches/<module>_tb.v`. The constraint file is `constraints/nexys_a7.xdc`.
 

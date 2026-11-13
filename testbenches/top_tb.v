@@ -1,17 +1,17 @@
 `timescale 1ns / 1ps
 
 // Testbench for top (the whole system).
-// Sends a time packet and a price packet over UART, presses the buy button,
-// and checks the portfolio. Run it after the other testbenches pass.
+// Sends time and price packets over UART and checks the clock, the
+// market LED, and the stored price, then closes the market and checks
+// that prices are frozen.
 module top_tb(
     );
-    // Small clock frequency so the 1 Hz tick and the debounce are fast
+    // Small clock frequency so the 1 Hz tick is fast
     localparam CLK_FREQ     = 1_000_000;
     localparam BAUD         = 100_000;
     localparam CLKS_PER_BIT = CLK_FREQ / BAUD;
 
     reg clk = 0, cpu_rst_n = 0;
-    reg btn_c = 0, btn_u = 0, btn_d = 0, btn_l = 0, btn_r = 0;
     reg [15:0] sw;   // set to 0 after time 0 (see below)
     reg uart_rx_in = 1;
     wire [15:0] led;
@@ -24,11 +24,6 @@ module top_tb(
     top #(.CLK_FREQ(CLK_FREQ), .BAUD(BAUD)) dut (
         .clk_100mhz(clk),
         .cpu_rst_n (cpu_rst_n),
-        .btn_c     (btn_c),
-        .btn_u     (btn_u),
-        .btn_d     (btn_d),
-        .btn_l     (btn_l),
-        .btn_r     (btn_r),
         .sw        (sw),
         .led       (led),
         .seg       (seg),
@@ -92,14 +87,6 @@ module top_tb(
     end
     endtask
 
-    // Hold the button long enough to pass the debounce (10 ms = 10,000 clocks here)
-    task press_buy;
-    begin
-    btn_u = 1; repeat (15_000) @(posedge clk);
-    btn_u = 0; repeat (15_000) @(posedge clk);
-    end
-    endtask
-
     initial begin
     $dumpfile("top_tb.vcd");
     $dumpvars(1, top_tb);   // top-level signals only, to keep the file small
@@ -118,13 +105,11 @@ module top_tb(
     send_packet(8'h00, 32'd600_000);
     check(dut.prices_flat[31:0], 600_000, "S&P price stored");
 
-    // 3. Buy 1 unit (sw[1:0] = 0 -> quantity 1)
-    press_buy;
-    check(dut.cash, 9_400_000, "cash after buy");
-    check(dut.holdings_flat[15:0], 1, "S&P holding after buy");
-
-    // TODO: sell, switch index with btn_l / btn_r, a rejected trade (led[3]),
-    //       and a closed market (send a time packet for 17:00).
+    // 3. Market closed at 17:00: new prices are ignored
+    send_packet(8'h10, {8'd17, 8'd0, 8'd0, 8'd0});
+    check(led[0], 0, "market closed LED");
+    send_packet(8'h00, 32'd123_456);
+    check(dut.prices_flat[31:0], 600_000, "price frozen while closed");
 
     finish;
     end

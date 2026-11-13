@@ -3,7 +3,8 @@
 // Testbench for chart_view (with chart_history feeding it).
 // Sends 20 minutes of SPY at $600.00 and 20 minutes at $601.00, runs one
 // prep (y moves into the blank rows), then checks pixels: the price line,
-// the border, an empty pixel, the price labels, and candle mode.
+// the step between the two prices, the border, an empty pixel, and the
+// price labels.
 module chart_view_tb(
     );
     reg clk = 0, rst = 1;
@@ -13,11 +14,8 @@ module chart_view_tb(
     reg [5:0] mm = 30;
     reg pixel_tick = 0;
     reg [9:0] x = 0, y = 0;
-    reg ma_on = 0, bands_on = 0, candles_on = 0;
     wire [10:0] hist_addr;
-    wire [128:0] hist_data;
-    wire [8:0] cdl_addr;
-    wire [127:0] cdl_data;
+    wire [31:0] hist_data;
     wire meta_has;
     wire [8:0] meta_first, meta_last;
     wire [31:0] meta_min, meta_max, axis_hi, axis_lo;
@@ -25,12 +23,12 @@ module chart_view_tb(
     wire [11:0] chart_rgb;
 
     chart_history hist0(clk, rst, price_update, 2'd0, prices_flat, hh, mm, 1'b1,
-                        hist_addr, hist_data, cdl_addr, cdl_data,
+                        hist_addr, hist_data,
                         2'd0, meta_has, meta_first, meta_last, meta_min, meta_max);
 
-    chart_view view0(clk, rst, 2'd0, ma_on, bands_on, candles_on, pixel_tick, x, y,
+    chart_view view0(clk, rst, 2'd0, pixel_tick, x, y,
                      meta_has, meta_first, meta_last, meta_min, meta_max,
-                     hist_addr, hist_data, cdl_addr, cdl_data,
+                     hist_addr, hist_data,
                      chart_on, chart_rgb, axis_hi, axis_lo);
 
     integer errors = 0;
@@ -66,7 +64,7 @@ module chart_view_tb(
     mm = (30 + t) % 60;
     @(negedge clk) prices_flat[31:0] = cents; price_update = 1;
     @(negedge clk) price_update = 0;
-    repeat (150) @(negedge clk);
+    repeat (3) @(negedge clk);
     end
     endtask
 
@@ -123,23 +121,18 @@ module chart_view_tb(
     show_pixel(10, 300);
     check(chart_on, 0, "left of the chart");
 
-    // 7. Candle mode: candle 1 (minutes 5-9), middle column 7, row 424, green
-    candles_on = 1;
-    show_pixel(80 + 7, 424);
-    check(chart_on, 1, "candle on");
-    check(chart_rgb, 12'h0F0, "candle green");
-
-    // 8. Minute 30: price $601.00 on row 224. MA16 is $600.68 (5 minutes
-    //    at $600, 11 at $601), on row 288, yellow when SW3 is on.
-    candles_on = 0;
+    // 7. Minute 30: $601.00 is on row 224
     show_pixel(80 + 30, 224);
     check(chart_rgb, 12'hFFF, "price at minute 30");
-    show_pixel(80 + 30, 288);
-    check(chart_on, 0, "MA off");
-    ma_on = 1;
-    show_pixel(80 + 30, 288);
-    check(chart_on, 1, "MA on");
-    check(chart_rgb, 12'hFF0, "MA yellow");
+
+    // 8. Minute 20 joins $600.00 (row 424) to $601.00 (row 224): a vertical run
+    show_pixel(80 + 20, 324);
+    check(chart_on, 1, "step at minute 20");
+    check(chart_rgb, 12'hFFF, "step is white");
+
+    // 9. Minute 45 has no data yet
+    show_pixel(80 + 45, 224);
+    check(chart_on, 0, "no data after minute 39");
 
     finish;
     end

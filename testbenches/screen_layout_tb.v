@@ -18,22 +18,9 @@ module screen_layout_tb(
     reg [5:0] cd_mm = 28;
     reg [5:0] cd_ss = 55;
 
-    // Prices and portfolio
+    // Prices and the chart
     reg [95:0] prices_flat = {32'd4_521_000, 32'd2_010_150, 32'd601_234};
-    reg [47:0] holdings_flat = {16'd1, 16'd0, 16'd10};
     reg [1:0] sel_index = 0;
-    reg [15:0] qty = 10;
-    reg sell_all = 0;
-    reg [31:0] cash = 9_491_210;
-    reg [31:0] total_value = 10_017_444;
-    reg [31:0] pnl = 17_444;
-    reg [15:0] pnl_pct_bp = 17;
-    reg auto_mode = 1;
-    reg [1:0] auto_last_action = 1;
-    reg strat_sel = 0;
-
-    // Chart
-    reg ma_on = 1, bands_on = 0, candles_on = 0;
     reg [31:0] axis_hi = 60_412, axis_lo = 59_900;
 
     wire [7:0] char_code;
@@ -51,20 +38,7 @@ module screen_layout_tb(
         .cd_mm           (cd_mm),
         .cd_ss           (cd_ss),
         .prices_flat     (prices_flat),
-        .holdings_flat   (holdings_flat),
         .sel_index       (sel_index),
-        .qty             (qty),
-        .sell_all        (sell_all),
-        .cash            (cash),
-        .total_value     (total_value),
-        .pnl             (pnl),
-        .pnl_pct_bp      (pnl_pct_bp),
-        .auto_mode       (auto_mode),
-        .auto_last_action(auto_last_action),
-        .strat_sel       (strat_sel),
-        .ma_on           (ma_on),
-        .bands_on        (bands_on),
-        .candles_on      (candles_on),
         .axis_hi         (axis_hi),
         .axis_lo         (axis_lo),
         .char_code       (char_code),
@@ -146,50 +120,24 @@ module screen_layout_tb(
     read_text(8, 18, 14);
     check(line[8*14-1:0] == "         $0.05", 1, "price under $1");
 
-    // 6. Selection marker and shares owned
+    // 6. Marker on the charted index
     read_text(8, 0, 1);
     check(line[7:0] == ">", 1, "marker on SPY");
     read_text(9, 0, 1);
     check(line[7:0] == " ", 1, "no marker on QQQ");
-    read_text(8, 33, 6);
-    check(line[8*6-1:0] == "    10", 1, "SPY owned");
+    sel_index = 2;
+    read_text(10, 0, 1);
+    check(line[7:0] == ">", 1, "marker moves to DIA");
+    read_text(13, 60, 9);
+    check(line[8*9-1:0] == "CHART DIA", 1, "chart name");
 
-    // 7. Account panel
-    read_text(8, 46, 26);
-    check(line[8*26-1:0] == "CASH            $94,912.10", 1, "cash row");
-    read_text(9, 46, 26);
-    check(line[8*26-1:0] == "BUYING POWER    $94,912.10", 1, "buying power row");
-    read_text(10, 58, 14);
-    check(line[8*14-1:0] == "   $100,174.44", 1, "total value");
-    read_text(11, 58, 22);
-    check(line[8*22-1:0] == "      +$174.44  +0.17%", 1, "P/L and percent");
-
-    // 8. A loss shows a minus sign in red
-    pnl = -32'd12_345; pnl_pct_bp = -16'd1_234;
-    read_text(11, 58, 22);
-    check(line[8*22-1:0] == "      -$123.45 -12.34%", 1, "negative P/L");
-    char_row = 11; char_col = 70; #1;
-    check(char_color, 12'hF00, "loss is red");
-
-    // 9. Quantity and sell all
-    read_text(11, 2, 23);
-    check(line[8*23-1:0] == "QTY    10  SELL ALL OFF", 1, "qty row");
-
-    // 10. Chart labels and legend
+    // 7. Chart labels
     read_text(12, 0, 10);
     check(line[8*10-1:0] == "   $604.12", 1, "chart top price");
     read_text(27, 0, 10);
     check(line[8*10-1:0] == "   $599.00", 1, "chart bottom price");
     read_text(28, 10, 4);
     check(line[8*4-1:0] == "9:30", 1, "time label");
-    read_text(16, 60, 19);
-    check(line[8*19-1:0] == "SW3 MA16        ON ", 1, "MA legend");
-    read_text(17, 60, 19);
-    check(line[8*19-1:0] == "SW4 BANDS       OFF", 1, "bands legend");
-    read_text(21, 64, 9);
-    check(line[8*9-1:0] == "MA CROSS ", 1, "strategy name");
-    read_text(23, 76, 4);
-    check(line[8*4-1:0] == "BUY ", 1, "last action");
 
     finish;
     end

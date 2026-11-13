@@ -1,6 +1,6 @@
 # Lab Checklist: Build, Program, and Replay Data
 
-Steps to run the market display on the Nexys A7 from a Windows lab computer. This version has the clock, the market status, the VGA screen, the 7-segment clock, and the price feed. The buttons and the portfolio are not done yet.
+Steps to run the market display on the Nexys A7 from a Windows lab computer. This version has the clock, the market status, the VGA screen with a price chart, the 7-segment clock, and the price feed.
 
 Time: about 20 minutes, most of it waiting for the build.
 
@@ -56,7 +56,7 @@ Right after programming, before you send any data:
 | CPU RESET button | The clock goes back to 09:29:50 |
 | SW14 on | The 7-segment display shows the countdown instead of the clock |
 | SW13 on | The clock runs 60 times faster |
-| SW3 / SW4 / SW5 on (with data) | The chart shows the MA16 line, the Bollinger bands, candles |
+| SW1-SW0 (with data) | The chart switches between SPY, QQQ, and DIA |
 
 If all of this works, the clock, the market status, the VGA output, and the 7-segment display work on the hardware.
 
@@ -109,9 +109,6 @@ To play faster, add `--speed 10` (10 seconds of data each second). Leave SW13 of
 | Prices do not change and LED 4 is on | Damaged packets. Make sure the port is the board's UART and nothing else is using it. |
 | No Python on the lab PC | Ask whether you can install it. Or copy `build/top.bit` to your Mac, plug the board into the Mac, and program it with openFPGALoader (`brew install openfpgaloader`; find the board name with `openFPGALoader --list-boards`). Then run `replay.py` on the Mac. |
 
-## What Is Not Done Yet
+## What This Version Has
 
-- Buttons (`debounce`, `ui_ctrl`): pressing them does nothing.
-- Portfolio (`portfolio`, `portfolio_value`): the account rows are on the screen, but they stay at $100,000.00 until trading works.
-- Strategy select (SW6) only changes the label until `strategy` has a Bollinger mode.
-- Automatic trading (`strategy`).
+The clock, the price feed, and the screen with a chart of one index. Trading (buttons, portfolio, strategies) was removed for now, so the buttons other than CPU RESET do nothing.

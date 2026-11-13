@@ -6,12 +6,11 @@ A New York market clock and price dashboard on the Nexys A7-100T. A
 Python script on the computer replays one trading day of SPY, QQQ, and
 DIA prices (ETFs that follow the S&P 500, NASDAQ-100, and Dow) to the
 board over the USB-UART. The board shows the time, the market status,
-the countdown, and the prices on a VGA monitor, and the time on the
-7-segment display.
+the countdown, the prices, and a chart of one index on a VGA monitor,
+and the time on the 7-segment display.
 
-This version has the clock, the market status, the price feed, the
-display, and the chart with its overlays. Buying and selling, the
-buttons, and the automatic strategies are not done yet.
+This version has the clock, the price feed, and the chart. Trading
+(buttons, portfolio, strategies) was removed for now.
 
 
 Submission Contents
@@ -27,22 +26,16 @@ Submission Contents
     uart_rx.v                 UART receiver, 115200 baud 8N1
     packet_parser.v           Bytes to price and time-sync packets
     price_store.v             Latest price of each index
+    chart_history.v           Each minute's closing price, for the chart
+    chart_view.v              Draws the chart of the selected index
+    udiv.v                    Divider (for the chart scale)
     vga_sync.v                640x480 60 Hz VGA timing
     vga_text.v                80 x 30 text grid on the VGA screen
     font_rom.v                Character bitmaps (loads font_8x16.mem)
     font_8x16.mem             The font (made by host/make_font.py)
     screen_layout.v           Which character goes in each screen cell
-    chart_history.v           Per-minute prices, candles, MA16, and bands
-    chart_view.v              Draws the chart of the selected index
-    isqrt.v                   Square root (for the bands)
-    udiv.v                    Divider (for the chart scale)
     bin_to_bcd.v              Binary to decimal digits
     seven_seg.v               7-segment display driver
-    debounce.v                Button debouncer (not done yet)
-    ui_ctrl.v                 Buttons and switches (not done yet)
-    portfolio.v               Cash and holdings (not done yet)
-    portfolio_value.v         Total value and P/L (not done yet)
-    strategy.v                Automatic trading (not done yet)
 
   SimSources/
     <module>_tb.v             One testbench for each module
@@ -58,24 +51,18 @@ Submission Contents
 Module Hierarchy
 ----------------
   top
-  |-- debounce        (g_debounce[0..4].u_debounce)
   |-- tick_gen        (u_tick_1hz, u_tick_fast)
   |-- clock           (u_clock)
   |-- market_status   (u_market_status)
   |-- uart_rx         (u_uart_rx)
   |-- packet_parser   (u_packet_parser)
   |-- price_store     (u_price_store)
-  |-- ui_ctrl         (u_ui_ctrl)
-  |-- strategy        (u_strategy)
-  |-- portfolio       (u_portfolio)
-  |-- portfolio_value (u_portfolio_value)
   |-- vga_sync        (u_vga_sync)
   |-- chart_history   (u_chart_hist)
-  |   `-- isqrt       (sq0)
   |-- chart_view      (u_chart_view)
   |   `-- udiv        (dv0)
   |-- screen_layout   (u_screen_layout)
-  |   `-- bin_to_bcd  (time, countdown, and price digits)
+  |   `-- bin_to_bcd  (time, countdown, price, and label digits)
   |-- vga_text        (u_vga_text)
   |   `-- font_rom    (u_font_rom)
   |-- bin_to_bcd      (u_bcd_h, u_bcd_m, u_bcd_s)
@@ -85,19 +72,14 @@ Inputs
 ------
   USB-UART   Price and time packets from host/replay.py
   CPU RESET  Reset (the board also resets itself after programming)
-  SW3        Chart: MA16 line (yellow)
-  SW4        Chart: Bollinger bands (magenta)
-  SW5        Chart: 5-minute candles instead of the price line
-  SW6        Strategy shown: 0 MA cross, 1 Bollinger
+  SW1-0      Index on the chart: 0 SPY, 1 QQQ, 2 or 3 DIA
   SW13       Demo mode: the clock runs 60 times faster
   SW14       7-segment display shows the countdown, not the clock
-  Buttons    Not used yet
 
 Outputs
 -------
-  VGA        Title, New York time, market status, countdown, prices,
-             account (cash, buying power, value, P/L), and a chart
-             of the selected index with the overlays
+  VGA        Title, New York time, market status, countdown, the three
+             prices, and a chart of the selected index
   7-seg      HH.MM.SS (or the countdown when SW14 is on)
   LED0       Market open
   LED2-1     Market state (0 closed, 1 opens soon, 2 open, 3 closing)
@@ -162,14 +144,9 @@ Design Notes
 - The countdown uses subtraction with borrows instead of division, so
   it stays small and fast.
 - The chart has one column per minute (390 columns, 9:30 to 15:59).
-  chart_history keeps each minute's close, the MA16 (average of the
-  last 16 closes, so dividing is a shift), the Bollinger bands
-  (MA16 +/- 2 standard deviations), and 5-minute candles in block RAM.
-  Standard deviation = sqrt(16 * sum of squares - sum^2) / 16, done in
-  whole numbers so nothing is lost to rounding.
-- chart_view works out the pixel rows for all 390 columns between
-  frames, scaled to the day's low and high, so drawing a pixel is only
-  a compare.
+  chart_history keeps each minute's close in block RAM. chart_view
+  works out the pixel rows for all 390 columns between frames, scaled
+  to the day's low and high, so drawing a pixel is only a compare.
 
 Running the Simulations
 -----------------------
