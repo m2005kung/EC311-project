@@ -32,6 +32,8 @@ Submission Contents
     keyboard.v                USB keyboard: keys 1 2 3 pick the chart
     trade_controls.v          Debounced trading switches (Dylan)
     portfolio.v               Paper-trading account (Dylan)
+    v11_dashboard.v           Rad's V11 screen (BTNC switches to it)
+    v11_*.mem                 V11 picture, chart, and font ROMs (Rad)
     vga_sync.v                640x480 60 Hz VGA timing
     vga_text.v                80 x 30 text grid on the VGA screen
     font_rom.v                Character bitmaps (loads font_8x16.mem)
@@ -63,6 +65,8 @@ Module Hierarchy
   |-- trade_controls  (u_trade_controls)
   |-- keyboard        (u_keyboard)
   |-- portfolio       (u_portfolio)
+  |-- v11_dashboard   (u_v11_dashboard)
+  |   `-- bin_to_bcd  (price digits)
   |-- vga_sync        (u_vga_sync)
   |-- chart_history   (u_chart_hist)
   |-- chart_view      (u_chart_view)
@@ -84,6 +88,7 @@ Inputs
   SW11-2     Order quantity minus 1 (all off = 1 share)
   SW15       Raise to buy the index on the chart
   SW12       Raise to sell it
+  BTNC       Switch between the main screen and Rad's V11 screen
   SW13       Demo mode: the clock runs 60 times faster
   SW14       7-segment display shows the countdown, not the clock
 
@@ -111,8 +116,8 @@ How to Use
   1. Create Project > RTL Project. Part: xc7a100tcsg324-1
      (Nexys A7-100T).
   2. Add Sources > design sources: every file in DesignSources/,
-     including font_8x16.mem. Without the .mem file the screen is
-     blank.
+     including all the .mem files (font_8x16.mem and the v11_*.mem
+     files). Without them the screens are blank.
   3. Add Sources > constraints: constraints/nexys_a7.xdc.
      Optional: add SimSources/ as simulation sources.
   4. Generate Bitstream.

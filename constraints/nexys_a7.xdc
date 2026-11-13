@@ -9,6 +9,9 @@ create_clock -add -name sys_clk_pin -period 10.00 -waveform {0 5} [get_ports clk
 ## Reset: CPU RESET button, active low
 set_property -dict { PACKAGE_PIN C12 IOSTANDARD LVCMOS33 } [get_ports cpu_rst_n]
 
+## Center button: switch between the two screens
+set_property -dict { PACKAGE_PIN N17 IOSTANDARD LVCMOS33 } [get_ports btn_c]
+
 ## Switches (sw[8] and sw[9] are on a 1.8 V bank)
 set_property -dict { PACKAGE_PIN J15 IOSTANDARD LVCMOS33 } [get_ports {sw[0]}]
 set_property -dict { PACKAGE_PIN L16 IOSTANDARD LVCMOS33 } [get_ports {sw[1]}]
@@ -115,3 +118,11 @@ set_false_path -from [get_cells -hier -filter {NAME =~ *u_chart_view/axis_*}] -t
 
 ## Portfolio registers feed the slow-changing account text.
 set_false_path -from [get_cells -hier -filter {NAME =~ *u_portfolio/*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
+
+## Rad's V11 screen (u_v11_dashboard) works the same way as the text screen:
+## x and y change once every 4 clocks and the pixel is used 3 clocks later,
+## and the clock and price values change about once a second.
+set_multicycle_path -setup 3 -from [get_cells -hier -filter {NAME =~ *u_vga_sync/x_reg* || NAME =~ *u_vga_sync/y_reg*}] -to [get_cells -hier -filter {NAME =~ *u_v11_dashboard/*}]
+set_multicycle_path -hold 2  -from [get_cells -hier -filter {NAME =~ *u_vga_sync/x_reg* || NAME =~ *u_vga_sync/y_reg*}] -to [get_cells -hier -filter {NAME =~ *u_v11_dashboard/*}]
+set_false_path -from [get_cells -hier -filter {NAME =~ *u_price_store/price_reg*}] -to [get_cells -hier -filter {NAME =~ *u_v11_dashboard/*}]
+set_false_path -from [get_cells -hier -filter {NAME =~ *u_clock/*_reg*}] -to [get_cells -hier -filter {NAME =~ *u_v11_dashboard/*}]

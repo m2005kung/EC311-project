@@ -1,5 +1,7 @@
 # EC311 FPGA Project
 
+> **Two screens:** press **BTNC** to switch the VGA between the main screen (live chart and paper-trading account) and Rad's V11 screen (live clock and prices in a polished layout; its chart and account cards are still demo data). See [CHANGES_V11.md](CHANGES_V11.md).
+
 **Wall Street Trading Clock and Market Dashboard.** FPGA final project for EC 311 (Introduction to Digital Logic Design), Fall 2026.
 
 ## Team Members
@@ -128,6 +130,7 @@ Block diagram, packet format, and board controls: [docs/architecture.md](docs/ar
 | `keyboard` | USB keyboard: keys 1 / 2 / 3 pick the chart |
 | `trade_controls` | Debounced trading switches: stock, quantity, buy and sell |
 | `portfolio` | Paper-trading account: cash, shares, total value, order checks |
+| `v11_dashboard` | Rad's V11 screen (BTNC): picture background, large fonts, live clock and prices |
 | `bin_to_bcd` | Binary to decimal digits for the displays |
 | `seven_seg` | 7-segment display driver |
 | `vga_sync` | 640x480 VGA timing |

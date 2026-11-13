@@ -21,9 +21,9 @@ git clone -b matthew https://github.com/m2005kung/EC311-project.git C:\EC311-pro
 
 ## 2. Build and Program (10 min)
 
-The board needs one file: the bitstream `build/top.bit`. Only Vivado can make it from the source files (`src/*.v`, `src/font_8x16.mem`, and `constraints/nexys_a7.xdc`). Pick one way:
+The board needs one file: the bitstream `build/top.bit`. Only Vivado can make it from the source files (`src/*.v`, all the `src/*.mem` files, and `constraints/nexys_a7.xdc`). Pick one way:
 
-**A. Lab 3 way (zip).** On the Mac, run `make package`. It makes `build/ec311-dashboard.zip` in the Lab 3 layout (`DesignSources/`, `SimSources/`, `constraints/`, `README.txt`, plus `host/replay.py` and one day of data). Unzip it on the lab PC and follow **How to Use** in its `README.txt`: make an RTL project for `xc7a100tcsg324-1`, add `DesignSources/` (including `font_8x16.mem`) and `constraints/nexys_a7.xdc`, then Generate Bitstream and Program Device.
+**A. Lab 3 way (zip).** On the Mac, run `make package`. It makes `build/ec311-dashboard.zip` in the Lab 3 layout (`DesignSources/`, `SimSources/`, `constraints/`, `README.txt`, plus `host/replay.py` and one day of data). Unzip it on the lab PC and follow **How to Use** in its `README.txt`: make an RTL project for `xc7a100tcsg324-1`, add `DesignSources/` (including all the `.mem` files) and `constraints/nexys_a7.xdc`, then Generate Bitstream and Program Device.
 
 **B. Double-click.** Turn the board on and plug in the USB cable. In File Explorer, open the repo's `vivado` folder and double-click **`build_and_program.bat`**. It builds `build/top.bit` (5-10 min), asks you to press a key, then programs the board.
 
@@ -56,6 +56,7 @@ Right after programming, before you send any data:
 | CPU RESET button | The clock goes back to 09:29:50 |
 | SW14 on | The 7-segment display shows the countdown instead of the clock |
 | SW13 on | The clock runs 60 times faster |
+| BTNC | Switches to Rad's V11 screen and back |
 | SW1-SW0, or keys 1 / 2 / 3 (with data) | The chart switches between SPY, QQQ, and DIA. Use a plain wired USB keyboard in the USB HOST port; keyboards with built-in hubs, wireless dongles, and many gaming keyboards don't work there. |
 
 If all of this works, the clock, the market status, the VGA output, and the 7-segment display work on the hardware.
@@ -102,7 +103,7 @@ To play faster, add `--speed 10` (10 seconds of data each second). Leave SW13 of
 |---|---|
 | `build.tcl` cannot find files | The `cd` path is wrong. Use forward slashes and check that `vivado/build.tcl` is inside that folder. |
 | Monitor says "no signal" | Check the VGA cable and the monitor's input source. Program the board again. |
-| Monitor has a signal but the screen is black | The font file did not load. Check the build log for `font_8x16.mem`. The build script adds it automatically. |
+| Monitor has a signal but the screen is black | A `.mem` file did not load. Check that `font_8x16.mem` and the `v11_*.mem` files are in Design Sources. The build script adds them automatically. |
 | `--list-ports` shows nothing | Check the cable and the power switch. Unplug the cable and plug it back in. |
 | "Could not open COM4" | Another program is using the port (a serial monitor, or a second `replay.py`). Close it. |
 | Prices do not change and LED 0 is off | The board thinks the market is closed. Start with `--start 09:30:00` or later. |

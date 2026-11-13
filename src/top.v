@@ -8,6 +8,8 @@
 // whichever changed last wins. Trading uses the same index.
 // Paper trading (Dylan): SW11-2 set the quantity (value + 1), raising SW15
 // buys and raising SW12 sells. The account starts with $10,000.00.
+// BTNC switches the VGA between our screen (live chart and account) and
+// Rad's V11 screen (live prices and clock; its chart is demo data).
 // SW13 is demo mode (the clock runs 60 times faster).
 // SW14 makes the 7-seg show the countdown, not the clock.
 // LED0 is market open, LED2-1 show market_state, LED4 is a packet error.
@@ -23,6 +25,7 @@ module top #(
     )(
     input         clk_100mhz,
     input         cpu_rst_n,    // red CPU RESET button, active-low
+    input         btn_c,        // center button: switch between the two screens
     input  [15:0] sw,
     output [15:0] led,
     output [6:0]  seg,          // segments a-g, active-low
@@ -152,7 +155,8 @@ module top #(
     wire                      price_update;
     wire [1:0]                update_index;
 
-    price_store u_price_store (
+    // Starting prices before data arrives: the June 12, 2025 open (Rad)
+    price_store #(.RESET_PRICE_0(32'd60006), .RESET_PRICE_1(32'd53090), .RESET_PRICE_2(32'd42818)) u_price_store (
         .clk         (clk),
         .rst         (rst),
         .freeze      (~market_open),
@@ -315,6 +319,7 @@ module top #(
     );
 
     wire [11:0] text_rgb;
+    wire        text_hs, text_vs;
 
     vga_text u_vga_text (
         .clk       (clk),
@@ -329,13 +334,74 @@ module top #(
         .char_row  (char_row),
         .char_code (char_code),
         .char_color(char_color),
-        .hsync_out (vga_hs),
-        .vsync_out (vga_vs),
+        .hsync_out (text_hs),
+        .vsync_out (text_vs),
         .rgb       (text_rgb)
     );
 
     // The chart is drawn on top of the text
-    assign {vga_r, vga_g, vga_b} = chart_on ? chart_rgb : text_rgb;
+    wire [11:0] main_rgb = chart_on ? chart_rgb : text_rgb;
+
+    // Rad's V11 screen: the same live clock, prices, and selected index.
+    // Its chart and account cards are still demo data, and its toolbar,
+    // focus outline, and trade pop-up are not used (no terminal keyboard).
+    reg [2:0] price_seen = 3'b000;      // a price has come in for each index
+    always @(posedge clk) begin
+        if (rst)
+            price_seen <= 3'b000;
+        else if (price_update && update_index < 3)
+            price_seen[update_index] <= 1'b1;
+    end
+
+    wire [11:0] v11_rgb;
+    wire        v11_hs, v11_vs;
+
+    v11_dashboard u_v11_dashboard (
+        .clk(clk), .rst(rst), .pixel_tick(pixel_tick),
+        .video_on(video_on), .x(px_x), .y(px_y),
+        .hsync_in(hsync_raw), .vsync_in(vsync_raw),
+        .hh(hh), .mm(mm), .ss(ss),
+        .market_state(market_state),
+        .cd_hh(cd_hh), .cd_mm(cd_mm), .cd_ss(cd_ss),
+        .prices_flat(prices_flat), .price_seen(price_seen),
+        .selected(sel_index),
+        .range_sel(3'd4),               // 1 day
+        .line_mode(1'b1),               // line chart
+        .focus(4'd0), .keyboard_enabled(1'b0),
+        .modal(1'b0), .sell_mode(1'b0),
+        .dollars_mode(1'b0), .quantity(16'd0),
+        .rgb(v11_rgb), .hs(v11_hs), .vs(v11_vs)
+    );
+
+    // BTNC switches between the two screens. Two flip-flops sync the button,
+    // then it has to stay the same for 20 ms before a press counts.
+    localparam BTN_STABLE = (CLK_FREQ < 50) ? 1 : CLK_FREQ / 50;
+    reg [1:0]  btn_sync = 0;
+    reg        btn_level = 0;
+    reg [31:0] btn_count = 0;
+    reg        show_v11 = 0;            // 0 = our screen, 1 = Rad's V11
+    always @(posedge clk) begin
+        btn_sync <= {btn_sync[0], btn_c};
+        if (rst) begin
+            btn_level <= 0;
+            btn_count <= 0;
+            show_v11  <= 0;
+        end
+        else if (btn_sync[1] == btn_level)
+            btn_count <= 0;
+        else if (btn_count == BTN_STABLE - 1) begin
+            btn_count <= 0;
+            btn_level <= btn_sync[1];
+            if (btn_sync[1])            // pressed (not released)
+                show_v11 <= !show_v11;
+        end
+        else
+            btn_count <= btn_count + 1;
+    end
+
+    assign {vga_r, vga_g, vga_b} = show_v11 ? v11_rgb : main_rgb;
+    assign vga_hs = show_v11 ? v11_hs : text_hs;
+    assign vga_vs = show_v11 ? v11_vs : text_vs;
 
     // 7-seg display: HH.MM.SS (clock), or the countdown when sw[14] is on
     wire [6:0] show_h = sw[14] ? cd_hh : {2'b00, hh};

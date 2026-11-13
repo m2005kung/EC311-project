@@ -46,6 +46,7 @@ How the Verilog modules connect. This version has the New York clock, the UART p
 | `keyboard` | `src/keyboard.v` | sequential | USB keyboard (as PS/2): keys 1 / 2 / 3 pick the chart |
 | `trade_controls` | `src/trade_controls.v` | sequential | Debounces the switches (20 ms); quantity, one buy or sell pulse per raise |
 | `portfolio` | `src/portfolio.v` | sequential | Cash, shares, total value; checks each order (open market, quote, cash, shares) |
+| `v11_dashboard` | `src/v11_dashboard.v` | sequential | Rad's V11 screen: 640x480 picture ROM (`v11_frame.mem`), large fonts, live clock and prices; chart and account cards are demo data |
 | `bin_to_bcd` | `src/bin_to_bcd.v` | combinational | Binary to decimal digits, for the displays |
 | `seven_seg` | `src/seven_seg.v` | sequential | Drives the 8-digit 7-segment display |
 | `vga_sync` | `src/vga_sync.v` | sequential | 640x480 at 60 Hz timing |
@@ -93,6 +94,7 @@ The board drops a packet with a bad checksum, turns on LED 4, and waits for the 
 | SW1-SW0 | Also pick the chart: 0 SPY, 1 QQQ, 2 or 3 DIA (whichever changed last wins). Trades use the same index. |
 | SW11-SW2 | Order quantity minus 1 (all off = 1 share, all on = 1,024) |
 | SW15 | Raise to buy (one order per raise) |
+| BTNC | Switch the VGA between the main screen and Rad's V11 screen |
 | SW12 | Raise to sell (one order per raise) |
 | SW13 | Demo mode: the clock runs 60 times faster |
 | SW14 | 7-segment display shows the countdown, not the clock |
