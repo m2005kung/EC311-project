@@ -18,21 +18,56 @@ TBD. Add the link here before the final deadline (12/9 midnight). The course pos
 
 ## Project Overview
 
-A New York market clock and a paper-trading game on the FPGA. The board shows the time, the market status, and prices for the S&P 500, NASDAQ, and Dow Jones. The user buys, sells, or holds with the board controls. The board tracks cash, holdings, portfolio value, and profit or loss as prices change. A Python script on the host computer sends price data to the board over UART.
+A New York market clock and price dashboard on the FPGA. A Python script on the host computer replays a trading day of SPY, QQQ, and DIA prices (ETFs that follow the S&P 500, NASDAQ-100, and Dow) to the board over UART. The board shows the time, the market status and countdown, the three prices, and a chart of one index on a VGA monitor, and the time on the 7-segment display. The VGA display also shows the paper-trading account.
 
 Full plan, feature list, and open questions: [docs/project-overview.md](docs/project-overview.md)
 
 TBD. Add one example of real-life use (the presentation needs one too).
 
+## Paper Trading
+
+The account starts with $10,000.00. Set the top-level 64-bit
+`INITIAL_CASH_CENTS` parameter to change the starting balance in integer cents.
+CPU RESET and power cycling restore that balance and clear all positions.
+
+| Switches | Action |
+|---|---|
+| SW1–0 | Select SPY (00), QQQ (01), or DIA (10 or 11) for both the order and chart |
+| SW11–2 | Set quantity minus one. All off gives 1 share, all on gives 1,024 shares |
+| SW15 | Raise to buy |
+| SW12 | Raise to sell |
+| SW13 | Demo clock |
+| SW14 | Seven-segment countdown display |
+
+Set stock and quantity first and allow about 20 ms for each switch setting
+to settle. Lower the action switch before raising it again. Holding it high
+submits one order, and raising both action switches together rejects the order.
+
+Orders fill in whole shares at the latest stored price. The market must be open
+and a nonzero UART quote must have been stored for the selected stock since reset.
+A zero quote invalidates the previous quote, and the host is responsible for
+quote freshness. Prices stay frozen while the market is closed. An order accepted
+on the same edge as a quote update uses the previously stored quote.
+
+The board rejects the entire order if a buy exceeds available cash or a sell
+exceeds shares owned in the selected stock. Buying Power is available cash.
+Total Value adds cash and the current market value of all holdings. The screen
+also shows shares held, order quantity, and the last order result. This is
+paper trading with no brokerage connection, fees, margin, or persistent storage.
+
+Run `make test` with Icarus Verilog to simulate the design. Vivado synthesis,
+implementation timing, bitstream generation, and physical-board operation
+still require validation.
+
 ## How to Run
 
-TBD. Fill in after the board and the toolchain are confirmed. Expected steps:
+Step-by-step for the lab (Windows + Vivado): [docs/lab-checklist.md](docs/lab-checklist.md). Short version:
 
-1. Open the project in Vivado.
-2. Add every file in `src/` as a design source.
-3. Add the matching file in `constraints/` as a constraint.
-4. Generate the bitstream and program the board.
-5. If the design talks to a host computer, run the matching script in `host/`.
+1. In the Vivado Tcl Console: `cd C:/path/to/EC311-project`, then `source vivado/build.tcl`. This makes the project and `build/top.bit`.
+2. Turn on the board, then `source vivado/program.tcl`.
+3. Send prices: `py host\replay.py 2025-06-12 --port COM4` (see [host/README.md](host/README.md)).
+
+To make the project by hand instead: part `xc7a100tcsg324-1`; add every file in `src/` (including `font_8x16.mem`) as design sources and `constraints/nexys_a7.xdc` as the constraint; the top module is `top`.
 
 ### Which Tool Should I Use?
 
@@ -51,14 +86,15 @@ Mac or Linux:
 
 ```sh
 brew install icarus-verilog    # one time (Mac); on Linux: sudo apt install iverilog
-make sim TB=tb_example         # compiles src/*.v + testbenches/tb_example.v, then runs it
+make test                      # runs every testbench
+make sim TB=example_tb         # compiles src/*.v + testbenches/example_tb.v, then runs it
 ```
 
 Windows (install Icarus from https://bleyer.org/icarus/, then run in PowerShell):
 
 ```powershell
-iverilog -g2012 -o tb_example.vvp -s tb_example (Get-ChildItem src\*.v).FullName testbenches\tb_example.v
-vvp tb_example.vvp
+iverilog -g2012 -o example_tb.vvp -s example_tb (Get-ChildItem src\*.v).FullName testbenches\example_tb.v
+vvp example_tb.vvp
 ```
 
 ## Code Structure
@@ -71,13 +107,36 @@ vvp tb_example.vvp
 ├── testbenches/       # all Verilog testbenches
 ├── constraints/       # all constraint files (.xdc)
 ├── host/              # scripts that run on the host computer (Python)
+├── vivado/            # build.tcl (project + bitstream) and program.tcl
 └── docs/              # project overview, course requirements, notes
 ```
 
-TBD. When the modules exist, add a table here: module name, file, and what it does.
+Block diagram, packet format, and board controls: [docs/architecture.md](docs/architecture.md)
+
+| Module | What it does |
+|---|---|
+| `top` | Connects every module to the board pins |
+| `tick_gen` | 1 Hz tick (and the 60 Hz demo tick) |
+| `clock` | Eastern time and day of the week |
+| `market_status` | Market state and the countdown to the open or close |
+| `uart_rx` | Receives bytes from the host computer |
+| `packet_parser` | Turns bytes into price and time packets |
+| `price_store` | Latest price of each index; frozen while the market is closed |
+| `chart_history` | Each minute's closing price for each index |
+| `chart_view` | Draws the chart of the selected index |
+| `udiv` | Divider (chart scale) |
+| `bin_to_bcd` | Binary to decimal digits for the displays |
+| `seven_seg` | 7-segment display driver |
+| `vga_sync` | 640x480 VGA timing |
+| `vga_text` | Draws the 80 x 30 text grid |
+| `font_rom` | Character bitmaps |
+| `screen_layout` | What text goes where on the screen |
+
+Each module is in `src/<module>.v`, and its testbench is `testbenches/<module>_tb.v`. The constraint file is `constraints/nexys_a7.xdc`.
 
 ## Other Notes
 
+- Downloading price data for the demo: [host/README.md](host/README.md)
 - Course requirements and deadlines: [docs/requirements.md](docs/requirements.md)
 - How the team works in this repo: [CONTRIBUTING.md](CONTRIBUTING.md)
 - If the project uses material from the course YouTube page, say so clearly here.

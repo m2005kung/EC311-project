@@ -35,5 +35,7 @@ __pycache__/
 .venv/
 venv/
 
-# Large or raw data (commit small sample files only)
-host/data/raw/
+# Price data and API keys (each person downloads their own; see host/README.md)
+host/data/*.csv
+host/data/*.part
+host/.env
