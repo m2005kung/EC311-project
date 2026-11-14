@@ -16,12 +16,14 @@ puts "== Repo: $repo"
 create_project ec311_dashboard $proj_dir -part $part -force
 
 add_files [glob [file join $repo src *.v]]
-add_files [file join $repo src font_8x16.mem]
+foreach rom_file [glob [file join $repo src *.mem]] {
+    add_files $rom_file
+}
 add_files -fileset constrs_1 [file join $repo constraints nexys_a7.xdc]
 set_property top top [current_fileset]
 
 add_files -fileset sim_1 [glob [file join $repo testbenches *.v]]
-set_property top screen_layout_tb [get_filesets sim_1]
+set_property top top_tb [get_filesets sim_1]
 
 update_compile_order -fileset sources_1
 

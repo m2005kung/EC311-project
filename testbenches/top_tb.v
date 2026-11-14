@@ -3,7 +3,8 @@
 // Testbench for top (the whole system).
 // Sends time and price packets over UART and checks the clock, the
 // market LED, and the stored price, then closes the market and checks
-// that prices are frozen.
+// that prices are frozen. Then presses keys on the keyboard lines and
+// flips SW0 to check which index the chart shows.
 module top_tb(
     );
     // Small clock frequency so the 1 Hz tick is fast
@@ -12,6 +13,8 @@ module top_tb(
     localparam CLKS_PER_BIT = CLK_FREQ / BAUD;
 
     reg clk = 0, cpu_rst_n = 0;
+    reg btn_c = 0;                   // center button (next chart time range)
+    reg ps2_clk = 1, ps2_data = 1;   // USB keyboard lines (idle high)
     reg [15:0] sw;   // set to 0 after time 0 (see below)
     reg uart_rx_in = 1;
     wire [15:0] led;
@@ -24,6 +27,7 @@ module top_tb(
     top #(.CLK_FREQ(CLK_FREQ), .BAUD(BAUD)) dut (
         .clk_100mhz(clk),
         .cpu_rst_n (cpu_rst_n),
+        .btn_c     (btn_c),
         .sw        (sw),
         .led       (led),
         .seg       (seg),
@@ -34,7 +38,9 @@ module top_tb(
         .vga_b     (vga_b),
         .vga_hs    (vga_hs),
         .vga_vs    (vga_vs),
-        .uart_rx_in(uart_rx_in)
+        .uart_rx_in(uart_rx_in),
+        .ps2_clk   (ps2_clk),
+        .ps2_data  (ps2_data)
     );
 
     integer errors = 0;
@@ -87,6 +93,23 @@ module top_tb(
     end
     endtask
 
+    // One keyboard code on the PS/2 lines: start, 8 bits, odd parity, stop
+    task send_key(input [7:0] code);
+    integer k;
+    reg [10:0] bits;
+    begin
+    bits = {1'b1, ~^code, code, 1'b0};
+    for (k = 0; k < 11; k = k + 1) begin
+        ps2_data = bits[k];
+        repeat (20) @(posedge clk);
+        ps2_clk = 0;
+        repeat (20) @(posedge clk);
+        ps2_clk = 1;
+    end
+    repeat (50) @(posedge clk);
+    end
+    endtask
+
     initial begin
     $dumpfile("top_tb.vcd");
     $dumpvars(1, top_tb);   // top-level signals only, to keep the file small
@@ -105,11 +128,55 @@ module top_tb(
     send_packet(8'h00, 32'd600_000);
     check(dut.prices_flat[31:0], 600_000, "S&P price stored");
 
-    // 3. Market closed at 17:00: new prices are ignored
+    // 3. Paper trading (Dylan): raise SW15 to buy 1 SPY, SW12 to sell it
+    @(negedge clk) sw[15] = 1;
+    repeat (CLK_FREQ / 50 + 10) @(negedge clk);
+    check(dut.holdings_flat[31:0], 1, "one SPY share bought");
+    check(dut.cash_cents, 400_000, "cash after buy");
+    repeat (CLK_FREQ / 50 + 10) @(negedge clk);
+    check(dut.holdings_flat[31:0], 1, "held buy switch only trades once");
+    sw[15] = 0;
+    repeat (CLK_FREQ / 50 + 10) @(negedge clk);
+    send_packet(8'h00, 32'd650_000);
+    check(dut.total_cents[63:0], 1_050_000, "holding marked to latest price");
+    @(negedge clk) sw[12] = 1;
+    repeat (CLK_FREQ / 50 + 10) @(negedge clk);
+    check(dut.holdings_flat[31:0], 0, "SPY share sold");
+    check(dut.cash_cents, 1_050_000, "sale uses latest quote");
+    sw[12] = 0;
+    repeat (CLK_FREQ / 50 + 10) @(negedge clk);
+
+    // 4. Market closed at 17:00: new prices are ignored
     send_packet(8'h10, {8'd17, 8'd0, 8'd0, 8'd0});
     check(led[0], 0, "market closed LED");
     send_packet(8'h00, 32'd123_456);
-    check(dut.prices_flat[31:0], 600_000, "price frozen while closed");
+    check(dut.prices_flat[31:0], 650_000, "price frozen while closed");
+
+    // 5. Key 2 on the keyboard picks QQQ for the chart, key 3 picks DIA
+    check(dut.sel_index, 0, "chart starts on SPY");
+    send_key(8'h1E);
+    check(dut.sel_index, 1, "key 2 -> chart QQQ");
+    send_key(8'h26);
+    check(dut.sel_index, 2, "key 3 -> chart DIA");
+
+    // 6. Flipping SW0 still works after a key (last change wins).
+    //    The switches are debounced for 20 ms (CLK_FREQ / 50 clocks).
+    sw[0] = 1;
+    repeat (CLK_FREQ / 50 + 10) @(posedge clk);
+    check(dut.sel_index, 1, "SW0 on -> chart QQQ");
+
+    // 7. Chart time range: starts on 1D (5). Right arrow wraps to 1m (0),
+    //    BTNC steps to 5m (1), left arrow goes back to 1m (0).
+    check(dut.chart_range, 5, "range starts on 1D");
+    send_key(8'hE0); send_key(8'h74);
+    check(dut.chart_range, 0, "right arrow -> 1m");
+    send_key(8'hE0); send_key(8'hF0); send_key(8'h74);
+    check(dut.chart_range, 0, "releasing the arrow does nothing");
+    btn_c = 1; repeat (CLK_FREQ / 50 + 10) @(posedge clk);
+    btn_c = 0; repeat (CLK_FREQ / 50 + 10) @(posedge clk);
+    check(dut.chart_range, 1, "BTNC -> 5m");
+    send_key(8'hE0); send_key(8'h6B);
+    check(dut.chart_range, 0, "left arrow -> 1m");
 
     finish;
     end

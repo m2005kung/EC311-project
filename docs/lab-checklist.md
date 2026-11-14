@@ -1,6 +1,6 @@
 # Lab Checklist: Build, Program, and Replay Data
 
-Steps to run the market display on the Nexys A7 from a Windows lab computer. This version has the clock, the market status, the VGA screen with a price chart, the 7-segment clock, and the price feed.
+Steps to run the market display on the Nexys A7 from a Windows lab computer. This version has the clock, the market status, the VGA screen with a price chart, the 7-segment clock, the price feed, keyboard chart selection, and paper trading.
 
 Time: about 20 minutes, most of it waiting for the build.
 
@@ -21,9 +21,9 @@ git clone -b matthew https://github.com/m2005kung/EC311-project.git C:\EC311-pro
 
 ## 2. Build and Program (10 min)
 
-The board needs one file: the bitstream `build/top.bit`. Only Vivado can make it from the source files (`src/*.v`, `src/font_8x16.mem`, and `constraints/nexys_a7.xdc`). Pick one way:
+The board needs one file: the bitstream `build/top.bit`. Only Vivado can make it from the source files (`src/*.v`, all the `src/*.mem` files, and `constraints/nexys_a7.xdc`). Pick one way:
 
-**A. Lab 3 way (zip).** On the Mac, run `make package`. It makes `build/ec311-dashboard.zip` in the Lab 3 layout (`DesignSources/`, `SimSources/`, `constraints/`, `README.txt`, plus `host/replay.py` and one day of data). Unzip it on the lab PC and follow **How to Use** in its `README.txt`: make an RTL project for `xc7a100tcsg324-1`, add `DesignSources/` (including `font_8x16.mem`) and `constraints/nexys_a7.xdc`, then Generate Bitstream and Program Device.
+**A. Lab 3 way (zip).** On the Mac, run `make package`. It makes `build/ec311-dashboard.zip` in the Lab 3 layout (`DesignSources/`, `SimSources/`, `constraints/`, `README.txt`, plus `host/replay.py` and one day of data). Unzip it on the lab PC and follow **How to Use** in its `README.txt`: make an RTL project for `xc7a100tcsg324-1`, add `DesignSources/` (including all the `.mem` files) and `constraints/nexys_a7.xdc`, then Generate Bitstream and Program Device.
 
 **B. Double-click.** Turn the board on and plug in the USB cable. In File Explorer, open the repo's `vivado` folder and double-click **`build_and_program.bat`**. It builds `build/top.bit` (5-10 min), asks you to press a key, then programs the board.
 
@@ -55,8 +55,9 @@ Right after programming, before you send any data:
 | After 10 seconds | `MARKET: OPEN` in green, LED 0 on, `CLOSES IN 06:29:59` counting down |
 | CPU RESET button | The clock goes back to 09:29:50 |
 | SW14 on | The 7-segment display shows the countdown instead of the clock |
-| SW13 on | The clock runs 60 times faster |
-| SW1-SW0 (with data) | The chart switches between SPY, QQQ, and DIA |
+| SW13 on | The clock runs 60 times faster (only without the data feed) |
+| ← / → keys, or BTNC (with data) | The chart's time range: 1m, 5m, 30m, 1h, 5h, 1D |
+| SW1-SW0, or keys 1 / 2 / 3 (with data) | The chart switches between SPY, QQQ, and DIA. Use a plain wired USB keyboard in the USB HOST port; keyboards with built-in hubs, wireless dongles, and many gaming keyboards don't work there. |
 
 If all of this works, the clock, the market status, the VGA output, and the 7-segment display work on the hardware.
 
@@ -102,7 +103,7 @@ To play faster, add `--speed 10` (10 seconds of data each second). Leave SW13 of
 |---|---|
 | `build.tcl` cannot find files | The `cd` path is wrong. Use forward slashes and check that `vivado/build.tcl` is inside that folder. |
 | Monitor says "no signal" | Check the VGA cable and the monitor's input source. Program the board again. |
-| Monitor has a signal but the screen is black | The font file did not load. Check the build log for `font_8x16.mem`. The build script adds it automatically. |
+| Monitor has a signal but the screen is black | A `.mem` file did not load. Check that the four `v11_*.mem` files are in Design Sources. The build script adds them automatically. |
 | `--list-ports` shows nothing | Check the cable and the power switch. Unplug the cable and plug it back in. |
 | "Could not open COM4" | Another program is using the port (a serial monitor, or a second `replay.py`). Close it. |
 | Prices do not change and LED 0 is off | The board thinks the market is closed. Start with `--start 09:30:00` or later. |
@@ -111,4 +112,4 @@ To play faster, add `--speed 10` (10 seconds of data each second). Leave SW13 of
 
 ## What This Version Has
 
-The clock, the price feed, and the screen with a chart of one index. Trading (buttons, portfolio, strategies) was removed for now, so the buttons other than CPU RESET do nothing.
+The clock, the price feed, and the screen with a chart of one index. It also has paper trading: set the quantity on SW11-SW2, raise SW15 to buy or SW12 to sell the index on the chart. The account starts at $10,000.00. Strategies and indicators are not in this version.

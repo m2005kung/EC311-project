@@ -1,29 +1,41 @@
 `timescale 1ns / 1ps
 
-// Draws the price chart of the selected index on the VGA screen.
-// One column per minute: 390 columns for 9:30 to 15:59. The chart scales
-// itself to the day's low and high, with a little room above and below.
+// Draws the price line of the selected index, for one of six time ranges:
+//
+//   range  view                      data
+//   0      last 1 minute  (60 s)     seconds
+//   1      last 5 minutes (300 s)    seconds
+//   2      last 30 minutes (1800 s)  seconds
+//   3      last 1 hour  (60 min)     minutes
+//   4      last 5 hours (300 min)    minutes
+//   5      the whole day, 9:30-16:00 minutes
+//
+// The chart is PLOT_W columns wide. Each column shows the data at its time;
+// the "last" views end at the newest data, 1D starts at 9:30. The chart
+// scales itself to the low and high of what is in the window.
 //
 // It works in two parts:
-//   1. Prep, while the screen is blank between frames (y 480-524): for
-//      every column, read the close from chart_history and work out its
-//      pixel row. Save the rows to draw (joined to the last column) in ytab.
+//   1. Prep, while the screen is blank between frames (y 480-524): go
+//      through the columns twice. Pass 1 finds the window's low and high.
+//      Pass 2 works out each column's pixel rows (joined to the last
+//      column) and saves them in ytab. Then the five time labels under
+//      the chart are worked out.
 //   2. Scan, while the screen is drawn: for each pixel, read ytab for
 //      that column and check if the pixel row is on the line. No math here.
 //
 // chart_on is 1 when this pixel belongs to the chart; top then shows
-// chart_rgb instead of the text. Both change on pixel_tick, in step with
-// vga_text. axis_hi and axis_lo are the prices at the top and bottom of
-// the chart, for the labels in screen_layout.
+// chart_rgb instead of the screen behind it. Both change on pixel_tick.
 module chart_view #(
     parameter X0     = 80,     // left edge of the chart (pixels)
-    parameter PLOT_W = 390,    // one column per minute
+    parameter PLOT_W = 390,    // columns
     parameter Y_TOP  = 200,    // top edge
-    parameter Y_BOT  = 447     // bottom edge
+    parameter Y_BOT  = 447,    // bottom edge
+    parameter DRAW_GRID = 1    // 0 = only the price line (the V11 screen has its own grid)
     )(
     input             clk,
     input             rst,
     input      [1:0]  sel_index,      // which index to show
+    input      [2:0]  range,          // 0 1m, 1 5m, 2 30m, 3 1h, 4 5h, 5 1D
     // From vga_sync
     input             pixel_tick,
     input      [9:0]  x,
@@ -32,19 +44,23 @@ module chart_view #(
     input             meta_has,
     input      [8:0]  meta_first,
     input      [8:0]  meta_last,
-    input      [31:0] meta_min,
-    input      [31:0] meta_max,
+    input      [14:0] meta_first_s,
+    input      [14:0] meta_last_s,
     output reg [10:0] hist_addr,      // {index, minute}
     input      [31:0] hist_data,      // close of that minute
+    output reg [12:0] sec_addr,       // {index, second mod 2048}
+    input      [35:0] sec_data,       // {tag, price}
     // To the screen
     output reg        chart_on,
     output reg [11:0] chart_rgb,
     output reg [31:0] axis_hi,        // cents at the top edge
-    output reg [31:0] axis_lo         // cents at the bottom edge
+    output reg [31:0] axis_lo,        // cents at the bottom edge
+    output reg [84:0] labels,         // 5 times under the chart, left to right: {hh5, mm6, ss6} each
+    output reg        label_secs      // 1 = show the labels as HH:MM:SS (the second views)
     );
 
-    localparam PLOT_H    = Y_BOT - Y_TOP;   // 247
-    localparam MIN_RANGE = 40;              // at least 40 cents tall
+    localparam PLOT_H    = Y_BOT - Y_TOP;
+    localparam MIN_RANGE = 10;              // at least 10 cents tall
 
     localparam [11:0] WHITE  = 12'hFFF;
     localparam [11:0] BORDER = 12'h666;
@@ -55,11 +71,14 @@ module chart_view #(
     reg [18:0] ytab_q = 0;
 
     initial begin
-        chart_on  = 0;
-        chart_rgb = 0;
-        axis_hi   = 0;
-        axis_lo   = 0;
-        hist_addr = 0;
+        chart_on   = 0;
+        chart_rgb  = 0;
+        axis_hi    = 0;
+        axis_lo    = 0;
+        hist_addr  = 0;
+        sec_addr   = 0;
+        labels     = 0;
+        label_secs = 0;
     end
 
     // Part 1: prep, between frames
@@ -73,30 +92,48 @@ module chart_view #(
     udiv dv0(clk, rst, div_start, div_num, div_den, div_q, div_done);
 
     // States
-    localparam P_IDLE  = 4'd0;
-    localparam P_RANGE = 4'd1;
-    localparam P_DIV   = 4'd2;
-    localparam P_ADDR  = 4'd3;
-    localparam P_WAIT  = 4'd4;
-    localparam P_LOAD  = 4'd5;
-    localparam P_C1    = 4'd6;
-    localparam P_C2    = 4'd7;
-    localparam P_C3    = 4'd8;
-    localparam P_C4    = 4'd9;
-    localparam P_WRITE = 4'd10;
+    localparam P_IDLE  = 5'd0;
+    localparam P_SETUP = 5'd1;
+    localparam P_ADDR  = 5'd2;     // both passes: put out this column's address
+    localparam P_WAIT  = 5'd3;
+    localparam P_LOAD  = 5'd4;
+    localparam P_MINMAX= 5'd5;     // pass 1
+    localparam P_RANGE = 5'd6;
+    localparam P_DIV   = 5'd7;
+    localparam P_C1    = 5'd8;     // pass 2: price to pixel row
+    localparam P_C2    = 5'd9;
+    localparam P_C3    = 5'd10;
+    localparam P_C4    = 5'd11;
+    localparam P_WRITE = 5'd12;
+    localparam P_NEXT  = 5'd13;
+    localparam P_LABEL = 5'd14;    // the five time labels
+    localparam P_HH    = 5'd15;
+    localparam P_MM    = 5'd16;
+    localparam P_DIVWAIT = 5'd17;
 
-    reg [3:0]  pstate = P_IDLE;
+    reg [4:0]  pstate = P_IDLE;
     reg        vblank_prev = 0;
     wire       vblank = (y >= 480);
 
     reg [1:0]  psel = 0;
+    reg [2:0]  prange = 5;
     reg        has = 0;
-    reg [8:0]  first = 0, last = 0;
-    reg [31:0] dmin = 0, dmax = 0;
-    reg [31:0] lo = 0, hi = 0, scale = 0;
-    reg [8:0]  c = 0;                 // column (minute)
+    reg        use_sec = 0;              // 1 = this view uses the seconds memory
+    reg signed [17:0] first = 0, last = 0;
+    reg signed [17:0] t0 = 0;            // time of column 0 (minutes or seconds)
+    reg [11:0] span = 390;               // window length (minutes or seconds)
+    reg [31:0] step = 65536;             // span / PLOT_W, times 65536
+    reg [31:0] acc = 0;                  // column * step
+    reg [8:0]  c = 0;                    // column
+    reg        pass2 = 0;
+    reg signed [17:0] t = 0;             // time of this column
 
-    // This column's close, and the steps that turn it into a pixel row
+    reg [31:0] wmin = 0, wmax = 0;       // the window's low and high
+    reg        any = 0;                  // the window has data
+    reg [31:0] lo = 0, hi = 0, scale = 0;
+
+    // This column's price, and the steps that turn it into a pixel row
+    reg        v_ok = 0;
     reg [31:0] v = 0;
     reg        over = 0, under = 0;
     reg [31:0] d = 0;
@@ -107,15 +144,30 @@ module chart_view #(
     reg        prev_ok = 0;
     reg [8:0]  prev_y = 0;
 
-    // Range with padding, from the latched day low and high
-    wire [31:0] real_rng = dmax - dmin;
+    // Labels: time of day in seconds, turned into hh, mm, ss
+    reg [2:0]  k = 0;
+    reg [16:0] tod = 0;
+    reg [4:0]  lh = 0;
+    reg [5:0]  lm = 0;
+
+    // Range with padding, from the window's low and high
+    wire [31:0] real_rng = wmax - wmin;
     wire [31:0] rng      = (real_rng < MIN_RANGE) ? MIN_RANGE : real_rng;
     wire [31:0] pad      = rng >> 3;
     wire [31:0] half     = (rng - real_rng) >> 1;
     wire [31:0] below    = pad + half;
 
-    // This column has data
-    wire col_ok = has && (c >= first) && (c <= last);
+    // This column's time, and whether there is data for it
+    wire signed [17:0] t_col = t0 + $signed({1'b0, acc[31:16]});
+    wire        t_in   = has && (t >= first) && (t <= last);
+    wire [31:0] data_now = use_sec ? sec_data[31:0] : hist_data;
+    wire        data_ok  = t_in && (!use_sec || sec_data[35:32] == t[14:11]);
+
+    // Label k's time in the window: t0 + k * span / 4
+    wire [17:0] kspan = {15'b0, k} * {6'b0, span};
+    wire signed [17:0] t_label = t0 + $signed({2'b0, kspan[17:2]});
+    wire signed [18:0] tod_label = use_sec ? 19'sd34200 + t_label            // 9:30:00 in seconds
+                                           : (19'sd570 + t_label) * 60;      // minutes to seconds
 
     always @(posedge clk) begin
         div_start   <= 0;
@@ -128,44 +180,74 @@ module chart_view #(
                 P_IDLE: begin
                     if (vblank && !vblank_prev) begin   // a frame just ended
                         psel   <= sel_index;
+                        prange <= range;
                         has    <= meta_has;
-                        first  <= meta_first;
-                        last   <= meta_last;
-                        dmin   <= meta_has ? meta_min : 32'd0;
-                        dmax   <= meta_has ? meta_max : 32'd0;
-                        pstate <= P_RANGE;
+                        pstate <= P_SETUP;
                     end
                 end
 
-                P_RANGE: begin
-                    lo        <= (dmin > below) ? dmin - below : 32'd0;
-                    hi        <= ((dmin > below) ? dmin - below : 32'd0) + rng + {pad, 1'b0};
-                    div_den   <= rng + {pad, 1'b0};
-                    div_start <= 1;
-                    pstate    <= P_DIV;
-                end
-
-                P_DIV: begin
-                    if (div_done) begin
-                        scale   <= div_q;
-                        axis_hi <= hi;
-                        axis_lo <= lo;
-                        c       <= 0;
-                        prev_ok <= 0;
-                        pstate  <= P_ADDR;
-                    end
+                // The window for this range
+                P_SETUP: begin
+                    use_sec <= (prange <= 2);
+                    first   <= (prange <= 2) ? $signed({3'b0, meta_first_s}) : $signed({9'b0, meta_first});
+                    last    <= (prange <= 2) ? $signed({3'b0, meta_last_s})  : $signed({9'b0, meta_last});
+                    case (prange)
+                        3'd0: begin span <= 60;   step <= 32'd10082;  t0 <= $signed({3'b0, meta_last_s}) - 59;   end
+                        3'd1: begin span <= 300;  step <= 32'd50412;  t0 <= $signed({3'b0, meta_last_s}) - 299;  end
+                        3'd2: begin span <= 1800; step <= 32'd302474; t0 <= $signed({3'b0, meta_last_s}) - 1799; end
+                        3'd3: begin span <= 60;   step <= 32'd10082;  t0 <= $signed({9'b0, meta_last}) - 59;     end
+                        3'd4: begin span <= 300;  step <= 32'd50412;  t0 <= $signed({9'b0, meta_last}) - 299;    end
+                        default: begin span <= 390; step <= 32'd65536; t0 <= 0; end
+                    endcase
+                    c       <= 0;
+                    acc     <= 0;
+                    pass2   <= 0;
+                    any     <= 0;
+                    wmin    <= 32'hFFFF_FFFF;
+                    wmax    <= 0;
+                    pstate  <= P_ADDR;
                 end
 
                 P_ADDR: begin
-                    hist_addr <= {psel, c};
+                    t         <= t_col;
+                    hist_addr <= {psel, t_col[8:0]};
+                    sec_addr  <= {psel, t_col[10:0]};
                     pstate    <= P_WAIT;
                 end
 
                 P_WAIT: pstate <= P_LOAD;               // memory answers next clock
 
                 P_LOAD: begin
-                    v      <= hist_data;
-                    pstate <= P_C1;
+                    v      <= data_now;
+                    v_ok   <= data_ok;
+                    pstate <= pass2 ? P_C1 : P_MINMAX;
+                end
+
+                // Pass 1: low and high of the window
+                P_MINMAX: begin
+                    if (v_ok) begin
+                        any <= 1;
+                        if (v < wmin) wmin <= v;
+                        if (v > wmax) wmax <= v;
+                    end
+                    pstate <= P_NEXT;
+                end
+
+                P_RANGE: begin
+                    if (!any) begin
+                        wmin <= 0;
+                        wmax <= 0;
+                    end
+                    pstate <= P_DIV;
+                end
+
+                // Scale: start the divider, then wait for it
+                P_DIV: begin
+                    lo        <= (wmin > below) ? wmin - below : 32'd0;
+                    hi        <= ((wmin > below) ? wmin - below : 32'd0) + rng + {pad, 1'b0};
+                    div_den   <= rng + {pad, 1'b0};
+                    div_start <= 1;
+                    pstate    <= P_DIVWAIT;
                 end
 
                 // Price to pixel row: row = Y_BOT - (v - lo) * scale / 65536,
@@ -194,18 +276,78 @@ module chart_view #(
 
                 P_WRITE: begin
                     // Join this column to the last one with a vertical run
-                    if (prev_ok)
-                        ytab[c] <= {col_ok, (yv < prev_y) ? {yv, prev_y} : {prev_y, yv}};
+                    if (prev_ok && v_ok)
+                        ytab[c] <= {1'b1, (yv < prev_y) ? {yv, prev_y} : {prev_y, yv}};
                     else
-                        ytab[c] <= {col_ok, yv, yv};
-                    prev_ok <= col_ok;
+                        ytab[c] <= {v_ok, yv, yv};
+                    prev_ok <= v_ok;
                     prev_y  <= yv;
+                    pstate  <= P_NEXT;
+                end
 
-                    if (c == PLOT_W - 1)
-                        pstate <= P_IDLE;
+                // Next column, next pass, or done
+                P_NEXT: begin
+                    if (c == PLOT_W - 1) begin
+                        c   <= 0;
+                        acc <= 0;
+                        if (!pass2) begin
+                            pass2  <= 1;
+                            pstate <= P_RANGE;
+                        end
+                        else begin
+                            k      <= 0;
+                            pstate <= P_LABEL;
+                        end
+                    end
                     else begin
                         c      <= c + 1;
+                        acc    <= acc + step;
                         pstate <= P_ADDR;
+                    end
+                end
+
+                // Labels: time of day for label k, then hours and minutes by subtracting
+                P_LABEL: begin
+                    tod    <= (tod_label < 0) ? 17'd0 : tod_label[16:0];
+                    lh     <= 0;
+                    lm     <= 0;
+                    pstate <= P_HH;
+                end
+
+                P_HH: begin
+                    if (tod >= 3600) begin
+                        tod <= tod - 3600;
+                        lh  <= lh + 1;
+                    end
+                    else
+                        pstate <= P_MM;
+                end
+
+                P_MM: begin
+                    if (tod >= 60) begin
+                        tod <= tod - 60;
+                        lm  <= lm + 1;
+                    end
+                    else begin
+                        labels[17*k +: 17] <= {lh, lm, tod[5:0]};
+                        if (k == 4) begin
+                            label_secs <= use_sec;
+                            pstate     <= P_IDLE;
+                        end
+                        else begin
+                            k      <= k + 1;
+                            pstate <= P_LABEL;
+                        end
+                    end
+                end
+
+                P_DIVWAIT: begin
+                    if (div_done) begin
+                        scale   <= div_q;
+                        axis_hi <= hi;
+                        axis_lo <= lo;
+                        prev_ok <= 0;
+                        pstate  <= P_ADDR;
                     end
                 end
 
@@ -216,7 +358,7 @@ module chart_view #(
 
     // Part 2: scan, while the screen is drawn
 
-    // Read this column's rows (x is steady for 4 clocks, like the font ROM)
+    // Read this column's rows (x is steady for 4 clocks)
     wire [9:0] col = x - X0;
     always @(posedge clk)
         ytab_q <= ytab[col[8:0]];
@@ -236,7 +378,7 @@ module chart_view #(
             chart_rgb <= 0;
         end
         else if (pixel_tick) begin
-            chart_on <= in_plot && (on_line || on_edge || on_hgrid || on_vgrid);
+            chart_on <= in_plot && (on_line || (DRAW_GRID && (on_edge || on_hgrid || on_vgrid)));
             if (on_line)
                 chart_rgb <= WHITE;
             else if (on_edge)

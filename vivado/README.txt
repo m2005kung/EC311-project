@@ -9,8 +9,8 @@ board over the USB-UART. The board shows the time, the market status,
 the countdown, the prices, and a chart of one index on a VGA monitor,
 and the time on the 7-segment display.
 
-This version has the clock, the price feed, and the chart. Trading
-(buttons, portfolio, strategies) was removed for now.
+This version has the clock, the price feed, the chart, keyboard chart
+selection, and paper trading with the switches (by Dylan).
 
 
 Submission Contents
@@ -29,11 +29,12 @@ Submission Contents
     chart_history.v           Each minute's closing price, for the chart
     chart_view.v              Draws the chart of the selected index
     udiv.v                    Divider (for the chart scale)
+    keyboard.v                USB keyboard: keys 1 2 3 pick the chart
+    trade_controls.v          Debounced trading switches (Dylan)
+    portfolio.v               Paper-trading account (Dylan)
+    v11_dashboard.v           The screen (Rad's V11 design, live data)
+    v11_*.mem                 V11 picture and font ROMs (Rad)
     vga_sync.v                640x480 60 Hz VGA timing
-    vga_text.v                80 x 30 text grid on the VGA screen
-    font_rom.v                Character bitmaps (loads font_8x16.mem)
-    font_8x16.mem             The font (made by host/make_font.py)
-    screen_layout.v           Which character goes in each screen cell
     bin_to_bcd.v              Binary to decimal digits
     seven_seg.v               7-segment display driver
 
@@ -57,14 +58,15 @@ Module Hierarchy
   |-- uart_rx         (u_uart_rx)
   |-- packet_parser   (u_packet_parser)
   |-- price_store     (u_price_store)
+  |-- trade_controls  (u_trade_controls)
+  |-- keyboard        (u_keyboard)
+  |-- portfolio       (u_portfolio)
+  |-- v11_dashboard   (u_v11_dashboard)
+  |   `-- bin_to_bcd  (price digits)
   |-- vga_sync        (u_vga_sync)
   |-- chart_history   (u_chart_hist)
   |-- chart_view      (u_chart_view)
   |   `-- udiv        (dv0)
-  |-- screen_layout   (u_screen_layout)
-  |   `-- bin_to_bcd  (time, countdown, price, and label digits)
-  |-- vga_text        (u_vga_text)
-  |   `-- font_rom    (u_font_rom)
   |-- bin_to_bcd      (u_bcd_h, u_bcd_m, u_bcd_s)
   `-- seven_seg       (u_seven_seg)
 
@@ -72,7 +74,14 @@ Inputs
 ------
   USB-UART   Price and time packets from host/replay.py
   CPU RESET  Reset (the board also resets itself after programming)
-  SW1-0      Index on the chart: 0 SPY, 1 QQQ, 2 or 3 DIA
+  BTNC       Next chart time range
+  Keyboard   Keys 1 / 2 / 3 pick the index (SPY / QQQ / DIA); left / right
+             arrows step the chart time range (1m 5m 30m 1h 5h 1D). Plain wired
+             USB keyboard in the USB HOST port.
+  SW1-0      Also pick the chart: 0 SPY, 1 QQQ, 2 or 3 DIA (last change wins)
+  SW11-2     Order quantity minus 1 (all off = 1 share)
+  SW15       Raise to buy the index on the chart
+  SW12       Raise to sell it
   SW13       Demo mode: the clock runs 60 times faster
   SW14       7-segment display shows the countdown, not the clock
 
@@ -100,7 +109,7 @@ How to Use
   1. Create Project > RTL Project. Part: xc7a100tcsg324-1
      (Nexys A7-100T).
   2. Add Sources > design sources: every file in DesignSources/,
-     including font_8x16.mem. Without the .mem file the screen is
+     including all four v11_*.mem files. Without them the screen is
      blank.
   3. Add Sources > constraints: constraints/nexys_a7.xdc.
      Optional: add SimSources/ as simulation sources.
