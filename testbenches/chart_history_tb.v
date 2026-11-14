@@ -1,10 +1,12 @@
 `timescale 1ns / 1ps
 
 // Testbench for chart_history.
-// Sends 40 minutes of made-up prices (4 per minute for each index), then
-// reads the memory back and checks each minute's close and the day range.
-// Then sets the clock back to 9:30 to check that a new session starts,
-// and checks that prices are ignored while the market is closed.
+// Sends 40 minutes of made-up prices (one every 15 seconds for each index),
+// then reads both memories back: each minute's close, each second's price
+// and tag, and the first and last minute and second. Then it sends prices
+// 2048 seconds later to check the seconds ring wraps around with a new
+// tag, sets the clock back to 9:30 for a new session, and checks that
+// prices are ignored while the market is closed.
 module chart_history_tb(
     );
     reg clk = 0, rst = 1;
@@ -12,17 +14,19 @@ module chart_history_tb(
     reg [1:0] update_index = 0;
     reg [95:0] prices_flat = 0;
     reg [4:0] hh = 9;
-    reg [5:0] mm = 30;
+    reg [5:0] mm = 30, ss = 0;
     reg [10:0] rd_addr = 0;
+    reg [12:0] rd_sec_addr = 0;
     reg [1:0] meta_index = 0;
     wire [31:0] rd_data;
+    wire [35:0] rd_sec_data;
     wire meta_has;
     wire [8:0] meta_first, meta_last;
-    wire [31:0] meta_min, meta_max;
+    wire [14:0] meta_first_s, meta_last_s;
 
-    chart_history hist0(clk, rst, price_update, update_index, prices_flat, hh, mm, market_open,
-                        rd_addr, rd_data,
-                        meta_index, meta_has, meta_first, meta_last, meta_min, meta_max);
+    chart_history hist0(clk, rst, price_update, update_index, prices_flat, hh, mm, ss, market_open,
+                        rd_addr, rd_data, rd_sec_addr, rd_sec_data,
+                        meta_index, meta_has, meta_first, meta_last, meta_first_s, meta_last_s);
 
     integer errors = 0;
 
@@ -49,31 +53,30 @@ module chart_history_tb(
     end
     endtask
 
-    // Made-up price for index i at minute t, sample s (0-3)
-    function [31:0] fake_price(input integer i, input integer t, input integer s);
+    // Made-up price for index i at session second s
+    function [31:0] fake_price(input integer i, input integer s);
     begin
-    fake_price = 40000 + 10000 * i + ((t * 37 + s * 11 + i * 5) % 97) * 3 + t * 2;
+    fake_price = 40000 + 10000 * i + ((s * 37 + i * 5) % 97) * 3;
     end
     endfunction
+
+    // Set the board clock to session second s (second 0 is 9:30:00)
+    task set_second(input integer s);
+    begin
+    hh = 9 + (30 + s / 60) / 60;
+    mm = (30 + s / 60) % 60;
+    ss = s % 60;
+    end
+    endtask
 
     // One price update, as price_store would send it
     task send(input integer i, input [31:0] cents);
     begin
     @(negedge clk) prices_flat[32*i +: 32] = cents; update_index = i; price_update = 1;
     @(negedge clk) price_update = 0;
-    repeat (3) @(negedge clk);
     end
     endtask
 
-    // Set the board clock to session minute t
-    task set_minute(input integer t);
-    begin
-    hh = 9 + (30 + t) / 60;
-    mm = (30 + t) % 60;
-    end
-    endtask
-
-    reg [31:0] lo, hi;
     integer i, t, s, bad;
 
     initial begin
@@ -82,53 +85,64 @@ module chart_history_tb(
     repeat (3) @(negedge clk);
     rst = 0;
 
-    // 1. Send 40 minutes, 4 prices a minute for each index
-    for (t = 0; t < 40; t = t + 1) begin
-        set_minute(t);
-        for (s = 0; s < 4; s = s + 1)
-            for (i = 0; i < 3; i = i + 1)
-                send(i, fake_price(i, t, s));
+    // 1. 40 minutes: a price every 15 seconds for each index
+    for (s = 0; s < 2400; s = s + 15) begin
+        set_second(s);
+        for (i = 0; i < 3; i = i + 1)
+            send(i, fake_price(i, s));
     end
 
-    // 2. Day range and minutes for each index
+    // 2. First and last minute and second
     for (i = 0; i < 3; i = i + 1) begin
         meta_index = i; #1;
-        lo = 32'hFFFF_FFFF; hi = 0;
-        for (t = 0; t < 40; t = t + 1)
-            for (s = 0; s < 4; s = s + 1) begin
-                if (fake_price(i, t, s) < lo) lo = fake_price(i, t, s);
-                if (fake_price(i, t, s) > hi) hi = fake_price(i, t, s);
-            end
         check(meta_has, 1, "has data");
         check(meta_first, 0, "first minute");
         check(meta_last, 39, "last minute");
-        check(meta_min, lo, "day low");
-        check(meta_max, hi, "day high");
+        check(meta_first_s, 0, "first second");
+        check(meta_last_s, 2385, "last second");
     end
 
-    // 3. Every minute's close is its last price
+    // 3. Each minute's close is its last price (second 45 of the minute)
     bad = 0;
     for (i = 0; i < 3; i = i + 1)
         for (t = 0; t < 40; t = t + 1) begin
             @(negedge clk) rd_addr = {i[1:0], t[8:0]};
             @(negedge clk);
-            if (rd_data !== fake_price(i, t, 3)) bad = bad + 1;
+            if (rd_data !== fake_price(i, 60 * t + 45)) bad = bad + 1;
         end
-    check(bad, 0, "closes (120 minutes)");
+    check(bad, 0, "minute closes (120 minutes)");
 
-    // 4. Clock goes back to 9:30 (a new replay): index 1 starts over
-    set_minute(0);
+    // 4. Seconds memory: price and tag (second / 2048)
+    bad = 0;
+    for (i = 0; i < 3; i = i + 1)
+        for (s = 360; s < 2400; s = s + 15) begin
+            @(negedge clk) rd_sec_addr = {i[1:0], s[10:0]};
+            @(negedge clk);
+            if (rd_sec_data !== {s[14:11], fake_price(i, s)}) bad = bad + 1;
+        end
+    check(bad, 0, "seconds with tags");
+
+    // 5. Second 2400 + 2048 lands in the same slot as 2400, with tag 2
+    set_second(2400 + 2048);
+    send(0, 12345);
+    @(negedge clk) rd_sec_addr = {2'd0, 11'd352};         // 2400 mod 2048
+    @(negedge clk);
+    check(rd_sec_data[35:32], 2, "ring wraps: new tag");
+    check(rd_sec_data[31:0], 12345, "ring wraps: new price");
+
+    // 6. Clock goes back to 9:30 (a new replay): index 1 starts over
+    set_second(0);
     send(1, 50000);
     meta_index = 1; #1;
     check(meta_first, 0, "new session first minute");
     check(meta_last, 0, "new session last minute");
-    check(meta_min, 50000, "new session low");
-    check(meta_max, 50000, "new session high");
+    check(meta_last_s, 0, "new session last second");
 
-    // 5. Market closed: prices are ignored
+    // 7. Market closed: prices are ignored
     market_open = 0;
+    set_second(30);
     send(1, 1);
-    check(meta_min, 50000, "closed market ignored");
+    #1 check(meta_last_s, 0, "closed market ignored");
 
     finish;
     end

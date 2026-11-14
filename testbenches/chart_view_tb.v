@@ -1,38 +1,47 @@
 `timescale 1ns / 1ps
 
 // Testbench for chart_view (with chart_history feeding it).
-// Sends 20 minutes of SPY at $600.00 and 20 minutes at $601.00, runs one
-// prep (y moves into the blank rows), then checks pixels: the price line,
-// the step between the two prices, the border, an empty pixel, and the
-// price labels.
+// Sends 40 minutes of SPY, one price each second: $600.00 for the first
+// 20 minutes and $601.00 after. Then it runs a prep (y moves into the blank
+// rows) for three time ranges and checks pixels, the price labels, and the
+// time labels:
+//   1D  the whole day (9:30 to 16:00), one column per minute
+//   1h  the last 60 minutes, ending at the newest minute
+//   1m  the last 60 seconds, from the seconds memory, zoomed in
 module chart_view_tb(
     );
     reg clk = 0, rst = 1;
     reg price_update = 0;
     reg [95:0] prices_flat = 0;
     reg [4:0] hh = 9;
-    reg [5:0] mm = 30;
+    reg [5:0] mm = 30, ss = 0;
+    reg [2:0] range = 5;
     reg pixel_tick = 0;
     reg [9:0] x = 0, y = 0;
     wire [10:0] hist_addr;
     wire [31:0] hist_data;
+    wire [12:0] sec_addr;
+    wire [35:0] sec_data;
     wire meta_has;
     wire [8:0] meta_first, meta_last;
-    wire [31:0] meta_min, meta_max, axis_hi, axis_lo;
+    wire [14:0] meta_first_s, meta_last_s;
+    wire [31:0] axis_hi, axis_lo;
+    wire [84:0] labels;
+    wire label_secs;
     wire chart_on;
     wire [11:0] chart_rgb;
 
-    chart_history hist0(clk, rst, price_update, 2'd0, prices_flat, hh, mm, 1'b1,
-                        hist_addr, hist_data,
-                        2'd0, meta_has, meta_first, meta_last, meta_min, meta_max);
+    chart_history hist0(clk, rst, price_update, 2'd0, prices_flat, hh, mm, ss, 1'b1,
+                        hist_addr, hist_data, sec_addr, sec_data,
+                        2'd0, meta_has, meta_first, meta_last, meta_first_s, meta_last_s);
 
-    chart_view view0(clk, rst, 2'd0, pixel_tick, x, y,
-                     meta_has, meta_first, meta_last, meta_min, meta_max,
-                     hist_addr, hist_data,
-                     chart_on, chart_rgb, axis_hi, axis_lo);
+    chart_view view0(clk, rst, 2'd0, range, pixel_tick, x, y,
+                     meta_has, meta_first, meta_last, meta_first_s, meta_last_s,
+                     hist_addr, hist_data, sec_addr, sec_data,
+                     chart_on, chart_rgb, axis_hi, axis_lo, labels, label_secs);
 
     integer errors = 0;
-    integer t;
+    integer s;
 
     // Compare got with expected. Signed values: pass $signed(x).
     task check(input [63:0] got, input [63:0] expected, input [8*48-1:0] name);
@@ -57,14 +66,14 @@ module chart_view_tb(
     end
     endtask
 
-    // One SPY price at session minute t
-    task send(input integer t, input [31:0] cents);
+    // One SPY price at session second s
+    task send(input integer s, input [31:0] cents);
     begin
-    hh = 9 + (30 + t) / 60;
-    mm = (30 + t) % 60;
+    hh = 9 + (30 + s / 60) / 60;
+    mm = (30 + s / 60) % 60;
+    ss = s % 60;
     @(negedge clk) prices_flat[31:0] = cents; price_update = 1;
     @(negedge clk) price_update = 0;
-    repeat (3) @(negedge clk);
     end
     endtask
 
@@ -74,11 +83,11 @@ module chart_view_tb(
     @(negedge clk) y = 10'd479;
     repeat (2) @(negedge clk);
     @(negedge clk) y = 10'd480;
-    repeat (5000) @(negedge clk);
+    repeat (12000) @(negedge clk);
     end
     endtask
 
-    // Draw one pixel, like vga_text does: x and y, then pixel_tick 3 clocks later
+    // Draw one pixel, like the screen does: x and y, then pixel_tick 3 clocks later
     task show_pixel(input [9:0] px, input [9:0] py);
     begin
     @(negedge clk) x = px; y = py;
@@ -94,45 +103,51 @@ module chart_view_tb(
     repeat (3) @(negedge clk);
     rst = 0;
 
-    // 1. 20 minutes at $600.00, then 20 minutes at $601.00
-    for (t = 0; t < 40; t = t + 1)
-        send(t, (t < 20) ? 60000 : 60100);
-    prep;
+    // 1. 40 minutes, one price a second: $600.00, then $601.00 from minute 20
+    for (s = 0; s < 2400; s = s + 1)
+        send(s, (s < 1200) ? 60000 : 60100);
 
-    // 2. Price labels: range 100 cents, padding 12 above and below
-    check(axis_lo, 59988, "bottom price");
-    check(axis_hi, 60112, "top price");
-
-    // 3. The price line at minute 5 is on row 424 ($600.00), white
+    // 2. 1D: range 100 cents, padding 12 above and below
+    range = 5; prep;
+    check(axis_lo, 59988, "1D bottom price");
+    check(axis_hi, 60112, "1D top price");
     show_pixel(80 + 5, 424);
-    check(chart_on, 1, "price line on");
-    check(chart_rgb, 12'hFFF, "price line white");
-
-    // 4. Nothing at minute 5 on row 300
-    show_pixel(80 + 5, 300);
-    check(chart_on, 0, "empty pixel");
-
-    // 5. The left border
-    show_pixel(80, 300);
-    check(chart_on, 1, "border on");
-    check(chart_rgb, 12'h666, "border gray");
-
-    // 6. Outside the chart
-    show_pixel(10, 300);
-    check(chart_on, 0, "left of the chart");
-
-    // 7. Minute 30: $601.00 is on row 224
+    check(chart_on, 1, "1D: minute 5 at $600.00 (row 424)");
     show_pixel(80 + 30, 224);
-    check(chart_rgb, 12'hFFF, "price at minute 30");
-
-    // 8. Minute 20 joins $600.00 (row 424) to $601.00 (row 224): a vertical run
+    check(chart_on, 1, "1D: minute 30 at $601.00 (row 224)");
     show_pixel(80 + 20, 324);
-    check(chart_on, 1, "step at minute 20");
-    check(chart_rgb, 12'hFFF, "step is white");
-
-    // 9. Minute 45 has no data yet
+    check(chart_on, 1, "1D: step at minute 20");
     show_pixel(80 + 45, 224);
-    check(chart_on, 0, "no data after minute 39");
+    check(chart_on, 0, "1D: no data after minute 39");
+    show_pixel(80 + 5, 300);
+    check(chart_on, 0, "1D: empty pixel");
+    check(labels[16:0], {5'd9, 6'd30, 6'd0}, "1D first label 09:30");
+    check(labels[84:68], {5'd16, 6'd0, 6'd0}, "1D last label 16:00");
+    check(label_secs, 0, "1D labels without seconds");
+
+    // 3. 1h: minutes -20 to 39 across 390 columns (6.5 columns a minute).
+    //    Column 100 is before 9:30 (empty), column 200 is minute 10 ($600),
+    //    column 300 is minute 26 ($601).
+    range = 3; prep;
+    show_pixel(80 + 100, 424);
+    check(chart_on, 0, "1h: before 9:30 is empty");
+    show_pixel(80 + 200, 424);
+    check(chart_on, 1, "1h: minute 10 at $600.00");
+    show_pixel(80 + 300, 224);
+    check(chart_on, 1, "1h: minute 26 at $601.00");
+    check(labels[16:0], {5'd9, 6'd10, 6'd0}, "1h first label 09:10");
+    check(labels[84:68], {5'd10, 6'd10, 6'd0}, "1h last label 10:10");
+
+    // 4. 1m: the last 60 seconds are all $601.00, so the chart zooms in to
+    //    the minimum range: 10 cents plus padding ($600.94 to $601.06).
+    range = 0; prep;
+    check(axis_lo, 60094, "1m bottom price");
+    check(axis_hi, 60106, "1m top price");
+    show_pixel(80 + 200, 324);
+    check(chart_on, 1, "1m: $601.00 in the middle (row 324)");
+    check(labels[16:0], {5'd10, 6'd9, 6'd0}, "1m first label 10:09:00");
+    check(labels[84:68], {5'd10, 6'd10, 6'd0}, "1m last label 10:10:00");
+    check(label_secs, 1, "1m labels with seconds");
 
     finish;
     end

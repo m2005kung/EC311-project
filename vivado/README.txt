@@ -74,7 +74,9 @@ Inputs
 ------
   USB-UART   Price and time packets from host/replay.py
   CPU RESET  Reset (the board also resets itself after programming)
-  Keyboard   Keys 1 / 2 / 3 pick the chart (SPY / QQQ / DIA). Plain wired
+  BTNC       Next chart time range
+  Keyboard   Keys 1 / 2 / 3 pick the index (SPY / QQQ / DIA); left / right
+             arrows step the chart time range (1m 5m 30m 1h 5h 1D). Plain wired
              USB keyboard in the USB HOST port.
   SW1-0      Also pick the chart: 0 SPY, 1 QQQ, 2 or 3 DIA (last change wins)
   SW11-2     Order quantity minus 1 (all off = 1 share)

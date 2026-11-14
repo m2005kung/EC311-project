@@ -27,6 +27,10 @@ module v11_dashboard(
  input [95:0] holdings_flat,
  input [10:0] order_qty,
  input [2:0] order_status,
+ // Chart time range (range_sel: 0 1m, 1 5m, 2 30m, 3 1h, 4 5h, 5 1D) and
+ // the five times under the chart from chart_view: {hh5, mm6, ss6} each
+ input [84:0] chart_labels,
+ input label_secs,
  output reg [11:0] rgb,
  output reg hs,vs
 );
@@ -267,6 +271,7 @@ endcase end endfunction
  reg [39:0] bcd;
  reg [1:0] kind;              // 0 string or price, 1 account money, 2 holdings row, 3 quantity
  reg erase;                   // clear this field's box to ecol before drawing (hides the picture's text)
+ reg [16:0] lab;              // one time label: {hh, mm, ss}
  reg [11:0] ecol;
  reg [5:0] indexchar;
  reg [9:0] offx,offy;
@@ -274,7 +279,7 @@ endcase end endfunction
  reg [9:0] sel_x,sel_y,sel_w,sel_h;
  always @(*) begin
   text_area=0;ch=" ";fg=WHITE;tx=0;ty=0;nch=0;cw=7;chh=12;fsize=0;str=0;
-  bcd=d0;indexchar=0;offx=0;offy=0;kind=0;erase=0;ecol=BG;
+  bcd=d0;indexchar=0;offx=0;offy=0;kind=0;erase=0;ecol=BG;lab=0;
   // Data values and text. These exact locations mirror V11 HTML.
   if(x>=18 && x<168 && y>=29 && y<56) begin
    tx=18;ty=29;cw=15;chh=27;fsize=2;nch=8;
@@ -309,24 +314,40 @@ endcase end endfunction
   end
   else if(x>=18 && x<180 && y>=154 && y<166) begin
    tx=18;ty=154;fg=MUTED;
-   case(range_sel) 0:begin str="Today / 5 minutes";nch=17;end
-    1:begin str="Today / 30 mins";nch=15;end
-    2:begin str="Today / 1 hour";nch=14;end
-    3:begin str="Today / 5 hours";nch=15;end
-    default:begin str="Today / 1 day";nch=13;end endcase text_area=1;erase=1;
+   case(range_sel) 0:begin str="LAST 1 MINUTE";nch=13;end
+    1:begin str="LAST 5 MINUTES";nch=14;end
+    2:begin str="LAST 30 MINUTES";nch=15;end
+    3:begin str="LAST 1 HOUR";nch=11;end
+    4:begin str="LAST 5 HOURS";nch=12;end
+    default:begin str="TODAY / 1 DAY";nch=13;end endcase text_area=1;erase=1;
   end
   else if(x>=348 && x<452 && y>=131 && y<150) begin tx=348;ty=131;cw=11;chh=19;fsize=1;nch=7;bcd=dsel;text_area=1;erase=1;end
   else if(x>=370 && x<453 && y>=153 && y<165) begin
    tx=370;ty=153;str=price_seen[selected]?"LIVE":"+0.40%";nch=price_seen[selected]?4:6;fg=GREEN;text_area=1;erase=1;
   end
   // Chart's time axis
-  else if(y>=398 && y<410 && x<460) begin
-   ty=398;fg=MUTED;nch=5;
-   if(x>=20 && x<55) begin tx=20;str="09:30";text_area=1;erase=1;end
-   else if(x>=117 && x<152) begin tx=117;str="11:07";text_area=1;erase=1;end
-   else if(x>=215 && x<250) begin tx=215;str="12:45";text_area=1;erase=1;end
-   else if(x>=312 && x<347) begin tx=312;str="14:22";text_area=1;erase=1;end
-   else if(x>=410 && x<445) begin tx=410;str="16:00";text_area=1;erase=1;end
+  // Toolbar: the six time-range tabs (the selected one is highlighted below)
+  else if(y>=184 && y<196 && x>=18 && x<252) begin
+   ty=184;fg=MUTED;text_area=1;erase=1;nch=2;
+   if(x<60)       begin tx=24; str="1MIN"; nch=4;fg=(range_sel==0)?WHITE:MUTED;end
+   else if(x<102) begin tx=66; str="5MIN"; nch=4;fg=(range_sel==1)?WHITE:MUTED;end
+   else if(x<151) begin tx=108;str="30MIN";nch=5;fg=(range_sel==2)?WHITE:MUTED;end
+   else if(x<179) begin tx=157;str="1H";   fg=(range_sel==3)?WHITE:MUTED;end
+   else if(x<207) begin tx=185;str="5H";   fg=(range_sel==4)?WHITE:MUTED;end
+   else           begin tx=213;str="1D";   fg=(range_sel==5)?WHITE:MUTED;end
+  end
+  // The five times under the chart (HH:MM, or HH:MM:SS for the second views).
+  // First left-aligned, last right-aligned, the rest centered on their grid line.
+  else if(y>=398 && y<410 && x>=18 && x<460) begin
+   ty=398;fg=MUTED;nch=label_secs?8:5;text_area=1;erase=1;
+   if(x<80)       begin lab=chart_labels[16:0];  tx=20;end
+   else if(x<166) begin lab=chart_labels[33:17]; tx=label_secs?89:100;end
+   else if(x<264) begin lab=chart_labels[50:34]; tx=label_secs?187:198;end
+   else if(x<362) begin lab=chart_labels[67:51]; tx=label_secs?284:295;end
+   else           begin lab=chart_labels[84:68]; tx=label_secs?396:417;end
+   str=label_secs ? {digit(lab[16:12]/10),digit(lab[16:12]%10),":",digit(lab[11:6]/10),digit(lab[11:6]%10),":",
+                     digit(lab[5:0]/10),digit(lab[5:0]%10)}
+                  : {digit(lab[16:12]/10),digit(lab[16:12]%10),":",digit(lab[11:6]/10),digit(lab[11:6]%10)};
   end
   else if(x>=478 && x<620 && y>=170 && y<189) begin tx=478;ty=170;cw=11;chh=19;fsize=1;kind=1;bcd=total_d;nch=14;text_area=1;erase=1;ecol=12'h112;end
   else if(x>=478 && x<620 && y>=214 && y<233) begin tx=478;ty=214;cw=11;chh=19;fsize=1;kind=1;bcd=cash_d;nch=14;text_area=1;erase=1;ecol=12'h112;end
@@ -433,6 +454,10 @@ endcase end endfunction
   if((x>=16 && x<252 && y>=176 && y<206) || (x>=495 && x<632 && y>=32 && y<54) ||
      (x>=16 && x<340 && y>=455 && y<478)) px=BG;
   if(erase) px=ecol;
+  // The selected time-range tab gets a lighter box
+  if(y>=181 && y<199 && ((range_sel==0 && x>=18 && x<58) || (range_sel==1 && x>=60 && x<100) ||
+     (range_sel==2 && x>=102 && x<149) || (range_sel==3 && x>=151 && x<177) ||
+     (range_sel==4 && x>=179 && x<205) || (range_sel==5 && x>=207 && x<233))) px=12'h343;
   // Underline follows the actively selected instrument (not fixed at SPY).
   if(y==60 && ((selected==0 && x>=18 && x<207) ||
                (selected==1 && x>=219 && x<408) ||

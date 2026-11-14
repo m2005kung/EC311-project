@@ -13,6 +13,7 @@ module top_tb(
     localparam CLKS_PER_BIT = CLK_FREQ / BAUD;
 
     reg clk = 0, cpu_rst_n = 0;
+    reg btn_c = 0;                   // center button (next chart time range)
     reg ps2_clk = 1, ps2_data = 1;   // USB keyboard lines (idle high)
     reg [15:0] sw;   // set to 0 after time 0 (see below)
     reg uart_rx_in = 1;
@@ -26,6 +27,7 @@ module top_tb(
     top #(.CLK_FREQ(CLK_FREQ), .BAUD(BAUD)) dut (
         .clk_100mhz(clk),
         .cpu_rst_n (cpu_rst_n),
+        .btn_c     (btn_c),
         .sw        (sw),
         .led       (led),
         .seg       (seg),
@@ -162,6 +164,19 @@ module top_tb(
     sw[0] = 1;
     repeat (CLK_FREQ / 50 + 10) @(posedge clk);
     check(dut.sel_index, 1, "SW0 on -> chart QQQ");
+
+    // 7. Chart time range: starts on 1D (5). Right arrow wraps to 1m (0),
+    //    BTNC steps to 5m (1), left arrow goes back to 1m (0).
+    check(dut.chart_range, 5, "range starts on 1D");
+    send_key(8'hE0); send_key(8'h74);
+    check(dut.chart_range, 0, "right arrow -> 1m");
+    send_key(8'hE0); send_key(8'hF0); send_key(8'h74);
+    check(dut.chart_range, 0, "releasing the arrow does nothing");
+    btn_c = 1; repeat (CLK_FREQ / 50 + 10) @(posedge clk);
+    btn_c = 0; repeat (CLK_FREQ / 50 + 10) @(posedge clk);
+    check(dut.chart_range, 1, "BTNC -> 5m");
+    send_key(8'hE0); send_key(8'h6B);
+    check(dut.chart_range, 0, "left arrow -> 1m");
 
     finish;
     end

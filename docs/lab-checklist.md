@@ -55,7 +55,8 @@ Right after programming, before you send any data:
 | After 10 seconds | `MARKET: OPEN` in green, LED 0 on, `CLOSES IN 06:29:59` counting down |
 | CPU RESET button | The clock goes back to 09:29:50 |
 | SW14 on | The 7-segment display shows the countdown instead of the clock |
-| SW13 on | The clock runs 60 times faster |
+| SW13 on | The clock runs 60 times faster (only without the data feed) |
+| ← / → keys, or BTNC (with data) | The chart's time range: 1m, 5m, 30m, 1h, 5h, 1D |
 | SW1-SW0, or keys 1 / 2 / 3 (with data) | The chart switches between SPY, QQQ, and DIA. Use a plain wired USB keyboard in the USB HOST port; keyboards with built-in hubs, wireless dongles, and many gaming keyboards don't work there. |
 
 If all of this works, the clock, the market status, the VGA output, and the 7-segment display work on the hardware.

@@ -8,8 +8,16 @@ module keyboard_tb(
     reg clk = 0, rst = 1;
     reg ps2_clk = 1, ps2_data = 1;
     wire [1:0] sel_index;
+    wire range_prev, range_next;
 
-    keyboard #(1_000_000) kb0(clk, rst, ps2_clk, ps2_data, sel_index);
+    keyboard #(1_000_000) kb0(clk, rst, ps2_clk, ps2_data, sel_index, range_prev, range_next);
+
+    // Count the arrow pulses
+    integer n_prev = 0, n_next = 0;
+    always @(posedge clk) begin
+        if (range_prev) n_prev = n_prev + 1;
+        if (range_next) n_next = n_next + 1;
+    end
 
     integer errors = 0;
 
@@ -106,7 +114,21 @@ module keyboard_tb(
     send_code(8'h26);
     check(sel_index, 2, "key works after a cut-off code");
 
-    // 8. Reset goes back to SPY
+    // 8. Right arrow (E0 74) and its release (E0 F0 74): one step
+    send_code(8'hE0); send_code(8'h74);
+    send_code(8'hE0); send_code(8'hF0); send_code(8'h74);
+    check(n_next, 1, "right arrow once");
+    // 9. Left arrow held: the press repeats
+    send_code(8'hE0); send_code(8'h6B);
+    send_code(8'hE0); send_code(8'h6B);
+    send_code(8'hE0); send_code(8'hF0); send_code(8'h6B);
+    check(n_prev, 2, "left arrow twice");
+    // 10. 74 without E0 is keypad 6, not an arrow
+    send_code(8'h74); send_code(8'hF0); send_code(8'h74);
+    check(n_next, 1, "keypad 6 is not an arrow");
+    check(sel_index, 2, "arrows don't change the index");
+
+    // 11. Reset goes back to SPY
     @(posedge clk) rst = 1;
     @(posedge clk) rst = 0;
     @(posedge clk);

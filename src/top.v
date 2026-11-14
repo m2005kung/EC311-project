@@ -25,6 +25,7 @@ module top #(
     )(
     input         clk_100mhz,
     input         cpu_rst_n,    // red CPU RESET button, active-low
+    input         btn_c,        // center button: next chart time range
     input  [15:0] sw,
     output [15:0] led,
     output [6:0]  seg,          // segments a-g, active-low
@@ -201,7 +202,9 @@ module top #(
     // Pick the index for the chart and for trading: keys 1 / 2 / 3, or SW1-0.
     // Whichever changed last wins, so the switches still work without a keyboard.
     wire [1:0] kb_sel;
-    keyboard #(CLK_FREQ) u_keyboard(clk, rst, ps2_clk, ps2_data, kb_sel);
+    wire       key_range_prev, key_range_next;
+    keyboard #(CLK_FREQ) u_keyboard(clk, rst, ps2_clk, ps2_data, kb_sel,
+                                    key_range_prev, key_range_next);
 
     reg [1:0] sel_index = 0, kb_prev = 0, sw_prev = 0;
     always @(posedge clk) begin
@@ -238,12 +241,51 @@ module top #(
         .total_cents(total_cents), .status(trade_status)
     );
 
+    // Chart time range: 0 1m, 1 5m, 2 30m, 3 1h, 4 5h, 5 1D (starts on 1D).
+    // The left / right arrows step through them; BTNC steps right (the board
+    // backup). Two flip-flops sync BTNC, then it has to stay the same for
+    // 20 ms before a press counts.
+    localparam BTN_STABLE = (CLK_FREQ < 50) ? 1 : CLK_FREQ / 50;
+    reg [1:0]  btn_sync = 0;
+    reg        btn_level = 0;
+    reg [31:0] btn_count = 0;
+    reg        btn_press = 0;            // one clock pulse per BTNC press
+    always @(posedge clk) begin
+        btn_sync  <= {btn_sync[0], btn_c};
+        btn_press <= 0;
+        if (rst) begin
+            btn_level <= 0;
+            btn_count <= 0;
+        end
+        else if (btn_sync[1] == btn_level)
+            btn_count <= 0;
+        else if (btn_count == BTN_STABLE - 1) begin
+            btn_count <= 0;
+            btn_level <= btn_sync[1];
+            btn_press <= btn_sync[1];    // pressed, not released
+        end
+        else
+            btn_count <= btn_count + 1;
+    end
+
+    reg [2:0] chart_range = 3'd5;
+    always @(posedge clk) begin
+        if (rst)
+            chart_range <= 3'd5;
+        else if (key_range_next || btn_press)
+            chart_range <= (chart_range == 3'd5) ? 3'd0 : chart_range + 1;
+        else if (key_range_prev)
+            chart_range <= (chart_range == 3'd0) ? 3'd5 : chart_range - 1;
+    end
+
     // Price history and the chart of the selected index
     wire [10:0] hist_addr;
     wire [31:0] hist_data;
+    wire [12:0] sec_addr;
+    wire [35:0] sec_data;
     wire        meta_has;
     wire [8:0]  meta_first, meta_last;
-    wire [31:0] meta_min, meta_max;
+    wire [14:0] meta_first_s, meta_last_s;
 
     chart_history u_chart_hist (
         .clk         (clk),
@@ -253,41 +295,51 @@ module top #(
         .prices_flat (prices_flat),
         .hh          (hh),
         .mm          (mm),
+        .ss          (ss),
         .market_open (market_open),
         .rd_addr     (hist_addr),
         .rd_data     (hist_data),
+        .rd_sec_addr (sec_addr),
+        .rd_sec_data (sec_data),
         .meta_index  (sel_index),
         .meta_has    (meta_has),
         .meta_first  (meta_first),
         .meta_last   (meta_last),
-        .meta_min    (meta_min),
-        .meta_max    (meta_max)
+        .meta_first_s(meta_first_s),
+        .meta_last_s (meta_last_s)
     );
 
-    // The price line goes in the V11 chart area: one column per minute,
-    // x 20-409, between the V11 grid lines at y 219 and 387
+    // The price line goes in the V11 chart area: x 20-409 (390 columns),
+    // between the V11 grid lines at y 219 and 387
     wire        chart_on;
     wire [11:0] chart_rgb;
     wire [31:0] axis_hi, axis_lo;     // not shown on the V11 screen
+    wire [84:0] chart_labels;         // the 5 times under the chart
+    wire        label_secs;
 
     chart_view #(.X0(20), .PLOT_W(390), .Y_TOP(219), .Y_BOT(387), .DRAW_GRID(0)) u_chart_view (
-        .clk       (clk),
-        .rst       (rst),
-        .sel_index (sel_index),
-        .pixel_tick(pixel_tick),
-        .x         (px_x),
-        .y         (px_y),
-        .meta_has  (meta_has),
-        .meta_first(meta_first),
-        .meta_last (meta_last),
-        .meta_min  (meta_min),
-        .meta_max  (meta_max),
-        .hist_addr (hist_addr),
-        .hist_data (hist_data),
-        .chart_on  (chart_on),
-        .chart_rgb (chart_rgb),
-        .axis_hi   (axis_hi),
-        .axis_lo   (axis_lo)
+        .clk         (clk),
+        .rst         (rst),
+        .sel_index   (sel_index),
+        .range       (chart_range),
+        .pixel_tick  (pixel_tick),
+        .x           (px_x),
+        .y           (px_y),
+        .meta_has    (meta_has),
+        .meta_first  (meta_first),
+        .meta_last   (meta_last),
+        .meta_first_s(meta_first_s),
+        .meta_last_s (meta_last_s),
+        .hist_addr   (hist_addr),
+        .hist_data   (hist_data),
+        .sec_addr    (sec_addr),
+        .sec_data    (sec_data),
+        .chart_on    (chart_on),
+        .chart_rgb   (chart_rgb),
+        .axis_hi     (axis_hi),
+        .axis_lo     (axis_lo),
+        .labels      (chart_labels),
+        .label_secs  (label_secs)
     );
 
     // Rad's V11 screen, with live data. Its toolbar, focus outline, and
@@ -312,7 +364,7 @@ module top #(
         .cd_hh(cd_hh), .cd_mm(cd_mm), .cd_ss(cd_ss),
         .prices_flat(prices_flat), .price_seen(price_seen),
         .selected(sel_index),
-        .range_sel(3'd4),               // 1 day
+        .range_sel(chart_range),        // 0 1m ... 5 1D
         .line_mode(1'b1),               // line chart
         .focus(4'd0), .keyboard_enabled(1'b0),
         .modal(1'b0), .sell_mode(1'b0),
@@ -320,6 +372,7 @@ module top #(
         .cash(cash_cents[31:0]), .total(total_cents[31:0]),
         .holdings_flat(holdings_flat),
         .order_qty(trade_quantity), .order_status(trade_status),
+        .chart_labels(chart_labels), .label_secs(label_secs),
         .rgb(v11_rgb), .hs(v11_hs), .vs(v11_vs)
     );
 
