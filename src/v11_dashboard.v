@@ -210,6 +210,19 @@ endcase end endfunction
   money_left=(i>lead)?" ":money_at(d,lead-i);
  end endfunction
 
+ // Whole number, left-aligned: character i from the left
+ function [7:0] count_left;
+ input [19:0] d; input [5:0] i;
+ reg [2:0] left;
+ begin
+  if      (d[19:16]!=0) left=4;
+  else if (d[15:12]!=0) left=3;
+  else if (d[11:8]!=0)  left=2;
+  else if (d[7:4]!=0)   left=1;
+  else left=0;
+  count_left=(i>left)?" ":8'd48+d[4*(left-i)+:4];
+ end endfunction
+
  // Whole number, right-aligned, no leading zeros. pos counts from the right.
  function [7:0] count_at;
  input [19:0] d; input [2:0] pos;
@@ -253,20 +266,22 @@ endcase end endfunction
  reg [8*24-1:0] str;
  reg [39:0] bcd;
  reg [1:0] kind;              // 0 string or price, 1 account money, 2 holdings row, 3 quantity
+ reg erase;                   // clear this field's box to ecol before drawing (hides the picture's text)
+ reg [11:0] ecol;
  reg [5:0] indexchar;
  reg [9:0] offx,offy;
  integer control_idx;
  reg [9:0] sel_x,sel_y,sel_w,sel_h;
  always @(*) begin
   text_area=0;ch=" ";fg=WHITE;tx=0;ty=0;nch=0;cw=7;chh=12;fsize=0;str=0;
-  bcd=d0;indexchar=0;offx=0;offy=0;kind=0;
+  bcd=d0;indexchar=0;offx=0;offy=0;kind=0;erase=0;ecol=BG;
   // Data values and text. These exact locations mirror V11 HTML.
   if(x>=18 && x<168 && y>=29 && y<56) begin
    tx=18;ty=29;cw=15;chh=27;fsize=2;nch=8;
-   str={digit(hh/10),digit(hh%10),":",digit(mm/10),digit(mm%10),":",digit(ss/10),digit(ss%10)};text_area=1;
+   str={digit(hh/10),digit(hh%10),":",digit(mm/10),digit(mm%10),":",digit(ss/10),digit(ss%10)};text_area=1;erase=1;
   end
   else if(x>=511 && x<630 && y>=16 && y<28) begin
-   ty=16;text_area=1;
+   ty=16;text_area=1;erase=1;
    case(market_state)
     0:begin str="MARKET CLOSED";nch=13;fg=RED;end
     1:begin str="MARKET OPENS SOON";nch=17;fg=12'hfd5;end
@@ -275,20 +290,22 @@ endcase end endfunction
    endcase
    tx=10'd630-nch*7;
   end
-  else if(x>=571 && x<630 && y>=37 && y<49) begin
-   tx=571;ty=37;cw=7;chh=12;str={digit(cd_hh/10),digit(cd_hh%10),":",digit(cd_mm/10),digit(cd_mm%10),":",digit(cd_ss/10),digit(cd_ss%10)};
-   nch=8;fg=MUTED;text_area=1;
+  else if(x>=500 && x<630 && y>=37 && y<49) begin
+   // "CLOSES IN 05:29:58" or "OPENS IN 18:00:00", right-aligned
+   tx=504;ty=37;cw=7;chh=12;nch=18;fg=MUTED;text_area=1;erase=1;
+   str={((market_state==2 || market_state==3)?"CLOSES IN ":"OPENS IN  "),
+        digit(cd_hh/10),digit(cd_hh%10),":",digit(cd_mm/10),digit(cd_mm%10),":",digit(cd_ss/10),digit(cd_ss%10)};
   end
-  else if(x>=18 && x<84 && y>=88 && y<107) begin tx=18;ty=88;cw=11;chh=19;fsize=1;nch=6;bcd=d0;text_area=1;end
-  else if(x>=231 && x<297 && y>=88 && y<107) begin tx=231;ty=88;cw=11;chh=19;fsize=1;nch=6;bcd=d1;text_area=1;end
-  else if(x>=433 && x<499 && y>=88 && y<107) begin tx=433;ty=88;cw=11;chh=19;fsize=1;nch=6;bcd=d2;text_area=1;end
-  else if(x>=86 && x<150 && y>=94 && y<106) begin tx=86;ty=94;str=price_seen[0]?"LIVE":"+0.40%";nch=price_seen[0]?4:6;fg=GREEN;text_area=1;end
-  else if(x>=299 && x<364 && y>=94 && y<106) begin tx=299;ty=94;str=price_seen[1]?"LIVE":"-0.24%";nch=price_seen[1]?4:6;fg=RED;text_area=1;end
-  else if(x>=502 && x<566 && y>=94 && y<106) begin tx=502;ty=94;str=price_seen[2]?"LIVE":"+0.39%";nch=price_seen[2]?4:6;fg=GREEN;text_area=1;end
+  else if(x>=18 && x<84 && y>=88 && y<107) begin tx=18;ty=88;cw=11;chh=19;fsize=1;nch=6;bcd=d0;text_area=1;erase=1;end
+  else if(x>=231 && x<297 && y>=88 && y<107) begin tx=231;ty=88;cw=11;chh=19;fsize=1;nch=6;bcd=d1;text_area=1;erase=1;end
+  else if(x>=433 && x<499 && y>=88 && y<107) begin tx=433;ty=88;cw=11;chh=19;fsize=1;nch=6;bcd=d2;text_area=1;erase=1;end
+  else if(x>=86 && x<150 && y>=94 && y<106) begin tx=86;ty=94;str=price_seen[0]?"LIVE":"+0.40%";nch=price_seen[0]?4:6;fg=GREEN;text_area=1;erase=1;end
+  else if(x>=299 && x<364 && y>=94 && y<106) begin tx=299;ty=94;str=price_seen[1]?"LIVE":"-0.24%";nch=price_seen[1]?4:6;fg=RED;text_area=1;erase=1;end
+  else if(x>=502 && x<566 && y>=94 && y<106) begin tx=502;ty=94;str=price_seen[2]?"LIVE":"+0.39%";nch=price_seen[2]?4:6;fg=GREEN;text_area=1;erase=1;end
   else if(x>=18 && x<226 && y>=133 && y<152) begin
    tx=18;ty=133;cw=11;chh=19;fsize=1;
    case(selected) 0:str="SPY / S&P 500 ETF";1:str="QQQ / NASDAQ";default:str="DIA / DOW JONES";endcase
-   nch=(selected==0)?17:(selected==1)?12:15;text_area=1;
+   nch=(selected==0)?17:(selected==1)?12:15;text_area=1;erase=1;
   end
   else if(x>=18 && x<180 && y>=154 && y<166) begin
    tx=18;ty=154;fg=MUTED;
@@ -296,42 +313,35 @@ endcase end endfunction
     1:begin str="Today / 30 mins";nch=15;end
     2:begin str="Today / 1 hour";nch=14;end
     3:begin str="Today / 5 hours";nch=15;end
-    default:begin str="Today / 1 day";nch=13;end endcase text_area=1;
+    default:begin str="Today / 1 day";nch=13;end endcase text_area=1;erase=1;
   end
-  else if(x>=348 && x<452 && y>=131 && y<150) begin tx=348;ty=131;cw=11;chh=19;fsize=1;nch=7;bcd=dsel;text_area=1;end
+  else if(x>=348 && x<452 && y>=131 && y<150) begin tx=348;ty=131;cw=11;chh=19;fsize=1;nch=7;bcd=dsel;text_area=1;erase=1;end
   else if(x>=370 && x<453 && y>=153 && y<165) begin
-   tx=370;ty=153;str=price_seen[selected]?"LIVE":"+0.40%";nch=price_seen[selected]?4:6;fg=GREEN;text_area=1;
+   tx=370;ty=153;str=price_seen[selected]?"LIVE":"+0.40%";nch=price_seen[selected]?4:6;fg=GREEN;text_area=1;erase=1;
   end
-  // Toolbar active selections and text
-  else if(x>=22 && x<39 && y>=183 && y<195) begin tx=22;ty=183;str="5m";nch=2;fg=(range_sel==0)?WHITE:MUTED;text_area=1;end
-  else if(x>=46 && x<72 && y>=183 && y<195) begin tx=46;ty=183;str="30m";nch=3;fg=(range_sel==1)?WHITE:MUTED;text_area=1;end
-  else if(x>=78 && x<99 && y>=183 && y<195) begin tx=78;ty=183;str="1h";nch=2;fg=(range_sel==2)?WHITE:MUTED;text_area=1;end
-  else if(x>=105 && x<126 && y>=183 && y<195) begin tx=105;ty=183;str="5h";nch=2;fg=(range_sel==3)?WHITE:MUTED;text_area=1;end
-  else if(x>=130 && x<148 && y>=183 && y<195) begin tx=130;ty=183;str="1D";nch=2;fg=(range_sel==4)?WHITE:MUTED;text_area=1;end
-  else if(x>=158 && x<191 && y>=183 && y<195) begin tx=158;ty=183;str="Line";nch=4;fg=line_mode?WHITE:MUTED;text_area=1;end
-  else if(x>=194 && x<245 && y>=183 && y<195) begin tx=194;ty=183;str="Candles";nch=7;fg=!line_mode?WHITE:MUTED;text_area=1;end
   // Chart's time axis
   else if(y>=398 && y<410 && x<460) begin
    ty=398;fg=MUTED;nch=5;
-   if(x>=20 && x<55) begin tx=20;str="09:30";text_area=1;end
-   else if(x>=117 && x<152) begin tx=117;str="11:07";text_area=1;end
-   else if(x>=215 && x<250) begin tx=215;str="12:45";text_area=1;end
-   else if(x>=312 && x<347) begin tx=312;str="14:22";text_area=1;end
-   else if(x>=410 && x<445) begin tx=410;str="16:00";text_area=1;end
+   if(x>=20 && x<55) begin tx=20;str="09:30";text_area=1;erase=1;end
+   else if(x>=117 && x<152) begin tx=117;str="11:07";text_area=1;erase=1;end
+   else if(x>=215 && x<250) begin tx=215;str="12:45";text_area=1;erase=1;end
+   else if(x>=312 && x<347) begin tx=312;str="14:22";text_area=1;erase=1;end
+   else if(x>=410 && x<445) begin tx=410;str="16:00";text_area=1;erase=1;end
   end
-  else if(x>=478 && x<632 && y>=170 && y<189) begin tx=478;ty=170;cw=11;chh=19;fsize=1;kind=1;bcd=total_d;nch=14;text_area=1;end
-  else if(x>=478 && x<632 && y>=214 && y<233) begin tx=478;ty=214;cw=11;chh=19;fsize=1;kind=1;bcd=cash_d;nch=14;text_area=1;end
-  else if(x>=478 && x<632 && y>=257 && y<276) begin tx=478;ty=257;cw=11;chh=19;fsize=1;kind=1;bcd=inv_d;nch=14;text_area=1;end
-  else if(x>=478 && x<620 && y>=342 && y<402) begin
-   // "SPY    10  $6,012.34": ticker, shares (right-aligned), value (right-aligned)
-   tx=478;ty=(y<366)?342:(y<390)?366:390;kind=2;nch=20;text_area=1;
-   fg=(ty==342 && holdings_flat[15:0]!=0 || ty==366 && holdings_flat[47:32]!=0 ||
-       ty==390 && holdings_flat[79:64]!=0) ? WHITE : MUTED;
+  else if(x>=478 && x<620 && y>=170 && y<189) begin tx=478;ty=170;cw=11;chh=19;fsize=1;kind=1;bcd=total_d;nch=14;text_area=1;erase=1;ecol=12'h112;end
+  else if(x>=478 && x<620 && y>=214 && y<233) begin tx=478;ty=214;cw=11;chh=19;fsize=1;kind=1;bcd=cash_d;nch=14;text_area=1;erase=1;ecol=12'h112;end
+  else if(x>=478 && x<620 && y>=257 && y<276) begin tx=478;ty=257;cw=11;chh=19;fsize=1;kind=1;bcd=inv_d;nch=14;text_area=1;erase=1;ecol=12'h112;end
+  else if(x>=478 && x<620 && ((y>=344 && y<356) || (y>=374 && y<386) || (y>=404 && y<416))) begin
+   // "SPY    10  $6,012.34": ticker, shares (right-aligned), value (right-aligned).
+   // Rows sit between the picture's divider lines at y 335, 365, and 395.
+   tx=478;ty=(y<365)?344:(y<395)?374:404;kind=2;nch=20;text_area=1;erase=1;
+   fg=(ty==344 && holdings_flat[15:0]!=0 || ty==374 && holdings_flat[47:32]!=0 ||
+       ty==404 && holdings_flat[79:64]!=0) ? WHITE : MUTED;
   end
   // Order line next to the Buy / Sell buttons: quantity and the last result
-  else if(x>=140 && x<196 && y>=427 && y<439) begin tx=140;ty=427;kind=3;nch=8;fg=MUTED;text_area=1;end
-  else if(x>=200 && x<370 && y>=427 && y<439) begin
-   tx=200;ty=427;nch=24;text_area=1;
+  else if(x>=140 && x<196 && y>=427 && y<439) begin tx=140;ty=427;kind=3;nch=8;fg=MUTED;text_area=1;erase=1;end
+  else if(x>=196 && x<370 && y>=427 && y<439) begin
+   tx=196;ty=427;nch=24;text_area=1;erase=1;
    case(order_status)
     0:begin str="READY                   ";fg=MUTED;end
     1:begin str="ORDER FILLED            ";fg=GREEN;end
@@ -341,9 +351,10 @@ endcase end endfunction
     default:begin str="INVALID ORDER           ";fg=RED;end
    endcase
   end
-  else if(x>=42 && x<70 && y>=460 && y<472) begin
-   tx=42;ty=460;case(selected)0:str="SPY";1:str="QQQ";default:str="DIA";endcase
-   nch=3;text_area=1;
+  else if(x>=18 && x<200 && y>=460 && y<472) begin
+   tx=18;ty=460;fg=MUTED;nch=22;text_area=1;      // 24 characters at most
+   case(selected) 0:str="INDEX SPY  UART LIVE  ";1:str="INDEX QQQ  UART LIVE  ";
+    default:str="INDEX DIA  UART LIVE  "; endcase
   end
   // Modal text
   if(modal && x>=194 && x<455 && y>=129 && y<355) begin
@@ -365,18 +376,18 @@ endcase end endfunction
     1:indexchar=offx/11;
     default:indexchar=offx/15;
    endcase
-   if(indexchar>=nch || offy>=chh) text_area=0;
+   if(x<tx || indexchar>=nch || offy>=chh) text_area=0;   // x<tx: left of the field
    else if(kind==1) ch=money_left(bcd,indexchar);
    else if(kind==2) begin
-    if(indexchar<3) ch=(ty==342)?(indexchar==0?"S":indexchar==1?"P":"Y"):
-                      (ty==366)?"Q":(indexchar==0?"D":indexchar==1?"I":"A");
+    if(indexchar<3) ch=(ty==344)?(indexchar==0?"S":indexchar==1?"P":"Y"):
+                      (ty==374)?"Q":(indexchar==0?"D":indexchar==1?"I":"A");
     else if(indexchar>=4 && indexchar<9)
-     ch=count_at((ty==342)?s0_d:(ty==366)?s1_d:s2_d, 8-indexchar);
+     ch=count_at((ty==344)?s0_d:(ty==374)?s1_d:s2_d, 8-indexchar);
     else if(indexchar>=10)
-     ch=money_at((ty==342)?v0_d:(ty==366)?v1_d:v2_d, 19-indexchar);
+     ch=money_at((ty==344)?v0_d:(ty==374)?v1_d:v2_d, 19-indexchar);
     else ch=" ";
    end
-   else if(kind==3) ch=(indexchar<4)?txtch("QTY ",4,indexchar):count_at(q_d,7-indexchar);
+   else if(kind==3) ch=(indexchar<4)?txtch("QTY ",4,indexchar):count_left(q_d,indexchar-4);
    else if(str==0) ch=small_money(bcd,indexchar[3:0],(tx==348));
    else ch=txtch(str,nch,indexchar);
   end
@@ -417,7 +428,11 @@ endcase end endfunction
   if(x>=fx && x<fx+fw && y>=fy && y<fy+fh) fill_active=1;
   if((line_mode && x>=154 && x<190 && y>=180 && y<201) ||
      (!line_mode && x>=190 && x<233 && y>=180 && y<201)) fill_active=1;
-  if(fill_active) px=12'h343;
+  // Blank areas: the toolbar (it does nothing), the picture's "Closes in",
+  // and the picture's footer. Then each live field clears its own box.
+  if((x>=16 && x<252 && y>=176 && y<206) || (x>=495 && x<632 && y>=32 && y<54) ||
+     (x>=16 && x<340 && y>=455 && y<478)) px=BG;
+  if(erase) px=ecol;
   // Underline follows the actively selected instrument (not fixed at SPY).
   if(y==60 && ((selected==0 && x>=18 && x<207) ||
                (selected==1 && x>=219 && x<408) ||
