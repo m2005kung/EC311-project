@@ -13,7 +13,6 @@ module top_tb(
     localparam CLKS_PER_BIT = CLK_FREQ / BAUD;
 
     reg clk = 0, cpu_rst_n = 0;
-    reg btn_c = 0;                   // center button (switches the screen)
     reg ps2_clk = 1, ps2_data = 1;   // USB keyboard lines (idle high)
     reg [15:0] sw;   // set to 0 after time 0 (see below)
     reg uart_rx_in = 1;
@@ -27,7 +26,6 @@ module top_tb(
     top #(.CLK_FREQ(CLK_FREQ), .BAUD(BAUD)) dut (
         .clk_100mhz(clk),
         .cpu_rst_n (cpu_rst_n),
-        .btn_c     (btn_c),
         .sw        (sw),
         .led       (led),
         .seg       (seg),
@@ -164,20 +162,6 @@ module top_tb(
     sw[0] = 1;
     repeat (CLK_FREQ / 50 + 10) @(posedge clk);
     check(dut.sel_index, 1, "SW0 on -> chart QQQ");
-
-    // 7. BTNC switches to Rad's V11 screen and back. A bounce shorter than
-    //    20 ms does nothing.
-    check(dut.show_v11, 0, "starts on our screen");
-    btn_c = 1; repeat (CLK_FREQ / 200) @(posedge clk);
-    btn_c = 0; repeat (CLK_FREQ / 50 + 10) @(posedge clk);
-    check(dut.show_v11, 0, "5 ms bounce ignored");
-    btn_c = 1; repeat (CLK_FREQ / 50 + 10) @(posedge clk);
-    check(dut.show_v11, 1, "BTNC -> V11 screen");
-    btn_c = 0; repeat (CLK_FREQ / 50 + 10) @(posedge clk);
-    check(dut.show_v11, 1, "releasing BTNC keeps V11");
-    btn_c = 1; repeat (CLK_FREQ / 50 + 10) @(posedge clk);
-    btn_c = 0; repeat (CLK_FREQ / 50 + 10) @(posedge clk);
-    check(dut.show_v11, 0, "BTNC again -> our screen");
 
     finish;
     end

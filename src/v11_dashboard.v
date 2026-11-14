@@ -1,8 +1,10 @@
 `timescale 1ns/1ps
-// EC311 V11 appearance renderer, 640x480 RGB444.
+// EC311 V11 appearance renderer, 640x480 RGB444 (Rad's design).
 // Fixed graphical elements are sampled from the V11 HTML and stored in a
 // palette-indexed block ROM, preserving borders, typography, and spacing.
-// Chart, prices, clock, selection, and modal are dynamically drawn on top.
+// Clock, market status, prices, the account cards, the holdings table, and
+// the order line are drawn on top from live data. The price line itself is
+// drawn by chart_view in top (x 20-409, y 219-387, one column per minute).
 // ROM is 307200 bytes (~2.46 Mbits), intended for Nexys A7-100T block RAM.
 module v11_dashboard(
  input clk, input rst, input pixel_tick, input video_on,
@@ -19,6 +21,12 @@ module v11_dashboard(
  input keyboard_enabled,
  input modal,sell_mode,dollars_mode,
  input [15:0] quantity,
+ // Live account from portfolio (cents), shares, and the last order
+ input [31:0] cash,
+ input [31:0] total,
+ input [95:0] holdings_flat,
+ input [10:0] order_qty,
+ input [2:0] order_status,
  output reg [11:0] rgb,
  output reg hs,vs
 );
@@ -133,34 +141,9 @@ default: palette_rgb=12'h111;
 endcase end endfunction
 
 
- reg [15:0] candle_rom [0:2474];
- initial $readmemh("v11_bars.mem",candle_rom);
- wire [9:0] plot_x = x-10'd20;
- wire [16:0] scaled_x = {7'b0,plot_x} * 7'd49;
- wire [8:0] bar_idx_tmp = scaled_x >> 7;
- wire [7:0] bar_idx = (bar_idx_tmp>164)?164:bar_idx_tmp[7:0];
- // Address = index*(5*165) + range*165 + bar_idx
- wire [11:0] bar_addr = selected*12'd825 + range_sel*12'd165 + bar_idx;
- reg [15:0] bar_q,prev_q;
- always @(posedge clk) begin
-  bar_q<=candle_rom[bar_addr];
-  prev_q<=candle_rom[(bar_idx==0)?bar_addr:bar_addr-1'b1];
- end
- wire [9:0] y_o=10'd219+bar_q[15:8], y_c=10'd219+bar_q[7:0];
- wire [9:0] y_prev=10'd219+prev_q[7:0];
- wire [9:0] y_min=(y_o<y_c)?y_o:y_c;
- wire [9:0] y_max=(y_o>y_c)?y_o:y_c;
- wire [9:0] seg_min=(y_prev<y_c)?y_prev:y_c;
- wire [9:0] seg_max=(y_prev>y_c)?y_prev:y_c;
- wire [16:0] left_mul = {7'b0,(plot_x-10'd1)} * 7'd49;
- wire [8:0] left_idx= left_mul >> 7;
- wire first_px=(bar_idx!=left_idx[7:0]);
  wire inside_chart=(x>=20 && x<=451 && y>=216 && y<=395);
- wire chart_y=(y>=y_min && y<=y_max+1'b1);
- wire chart_candle=inside_chart && !first_px && chart_y;
- wire chart_line=inside_chart && (y>=y_c && y<=y_c+1'b1 || (first_px && y>=seg_min && y<=seg_max));
  wire grid=inside_chart && ((y==219 || y==261 || y==303 || y==345 || y==387) ||
-  (x==20 || x==128 || x==236 || x==344 || x==451));
+  (x==20 || x==117 || x==215 || x==312 || x==410));
 
  // The existing bin-to-BCD conversion is also used elsewhere in the project.
  wire [39:0] d0,d1,d2;
@@ -168,6 +151,77 @@ endcase end endfunction
  bin_to_bcd #(.BIN_W(32),.DIGITS(10)) b1(.bin(prices_flat[63:32]),.bcd(d1));
  bin_to_bcd #(.BIN_W(32),.DIGITS(10)) b2(.bin(prices_flat[95:64]),.bcd(d2));
  wire [39:0] dsel=(selected==0)?d0:(selected==1)?d1:d2;
+
+ // Account cards and holdings, from portfolio
+ wire [31:0] invested = (total > cash) ? total - cash : 32'd0;
+ wire [39:0] cash_d, total_d, inv_d, v0_d, v1_d, v2_d;
+ wire [19:0] s0_d, s1_d, s2_d, q_d;
+ wire [47:0] val0 = holdings_flat[15:0]  * prices_flat[31:0];
+ wire [47:0] val1 = holdings_flat[47:32] * prices_flat[63:32];
+ wire [47:0] val2 = holdings_flat[79:64] * prices_flat[95:64];
+ bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bc(.bin(cash),.bcd(cash_d));
+ bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bt(.bin(total),.bcd(total_d));
+ bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bi(.bin(invested),.bcd(inv_d));
+ bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bv0(.bin(val0[31:0]),.bcd(v0_d));
+ bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bv1(.bin(val1[31:0]),.bcd(v1_d));
+ bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bv2(.bin(val2[31:0]),.bcd(v2_d));
+ bin_to_bcd #(.BIN_W(16),.DIGITS(5)) bs0(.bin(holdings_flat[15:0]),.bcd(s0_d));
+ bin_to_bcd #(.BIN_W(16),.DIGITS(5)) bs1(.bin(holdings_flat[47:32]),.bcd(s1_d));
+ bin_to_bcd #(.BIN_W(16),.DIGITS(5)) bs2(.bin(holdings_flat[79:64]),.bcd(s2_d));
+ bin_to_bcd #(.BIN_W(16),.DIGITS(5)) bq(.bin({5'b0,order_qty}),.bcd(q_d));
+
+ // Money like "$12,345.67". pos counts from the right (0 = last cents digit).
+ function [7:0] money_at;
+ input [39:0] d; input [3:0] pos;
+ reg [3:0] left;
+ begin
+  if      (d[39:36]!=0) left=12;
+  else if (d[35:32]!=0) left=11;
+  else if (d[31:28]!=0) left=9;
+  else if (d[27:24]!=0) left=8;
+  else if (d[23:20]!=0) left=7;
+  else if (d[19:16]!=0) left=5;
+  else if (d[15:12]!=0) left=4;
+  else left=3;
+  if (pos>left+1) money_at=" ";
+  else if (pos==left+1) money_at="$";
+  else case(pos)
+   0:money_at=8'd48+d[3:0];   1:money_at=8'd48+d[7:4];   2:money_at=".";
+   3:money_at=8'd48+d[11:8];  4:money_at=8'd48+d[15:12]; 5:money_at=8'd48+d[19:16];
+   6:money_at=",";            7:money_at=8'd48+d[23:20]; 8:money_at=8'd48+d[27:24];
+   9:money_at=8'd48+d[31:28]; 10:money_at=",";           11:money_at=8'd48+d[35:32];
+   default:money_at=8'd48+d[39:36];
+  endcase
+ end endfunction
+
+ // The same money, left-aligned: character i from the left
+ function [7:0] money_left;
+ input [39:0] d; input [5:0] i;
+ reg [3:0] lead;
+ begin
+  if      (d[39:36]!=0) lead=13;
+  else if (d[35:32]!=0) lead=12;
+  else if (d[31:28]!=0) lead=10;
+  else if (d[27:24]!=0) lead=9;
+  else if (d[23:20]!=0) lead=8;
+  else if (d[19:16]!=0) lead=6;
+  else if (d[15:12]!=0) lead=5;
+  else lead=4;                     // position of the "$"
+  money_left=(i>lead)?" ":money_at(d,lead-i);
+ end endfunction
+
+ // Whole number, right-aligned, no leading zeros. pos counts from the right.
+ function [7:0] count_at;
+ input [19:0] d; input [2:0] pos;
+ reg [2:0] left;
+ begin
+  if      (d[19:16]!=0) left=4;
+  else if (d[15:12]!=0) left=3;
+  else if (d[11:8]!=0)  left=2;
+  else if (d[7:4]!=0)   left=1;
+  else left=0;
+  count_at=(pos>left)?" ":8'd48+d[4*pos+:4];
+ end endfunction
  function [7:0] digit;input [3:0] d;begin digit=8'd48+d;end endfunction
  function [7:0] small_money;
  input [39:0] b;input [3:0] k;input dollar;
@@ -198,29 +252,36 @@ endcase end endfunction
  reg [1:0] fsize;
  reg [8*24-1:0] str;
  reg [39:0] bcd;
+ reg [1:0] kind;              // 0 string or price, 1 account money, 2 holdings row, 3 quantity
  reg [5:0] indexchar;
  reg [9:0] offx,offy;
  integer control_idx;
  reg [9:0] sel_x,sel_y,sel_w,sel_h;
  always @(*) begin
   text_area=0;ch=" ";fg=WHITE;tx=0;ty=0;nch=0;cw=7;chh=12;fsize=0;str=0;
-  bcd=d0;indexchar=0;offx=0;offy=0;
+  bcd=d0;indexchar=0;offx=0;offy=0;kind=0;
   // Data values and text. These exact locations mirror V11 HTML.
   if(x>=18 && x<168 && y>=29 && y<56) begin
    tx=18;ty=29;cw=15;chh=27;fsize=2;nch=8;
    str={digit(hh/10),digit(hh%10),":",digit(mm/10),digit(mm%10),":",digit(ss/10),digit(ss%10)};text_area=1;
   end
-  else if(x>=518 && x<630 && y>=16 && y<28) begin
-   tx=518;ty=16;str=(market_state==2)?"MARKET OPEN":"MARKET CLOSED";
-   nch=(market_state==2)?11:13;fg=(market_state==2)?GREEN:RED;text_area=1;
+  else if(x>=511 && x<630 && y>=16 && y<28) begin
+   ty=16;text_area=1;
+   case(market_state)
+    0:begin str="MARKET CLOSED";nch=13;fg=RED;end
+    1:begin str="MARKET OPENS SOON";nch=17;fg=12'hfd5;end
+    2:begin str="MARKET OPEN";nch=11;fg=GREEN;end
+    default:begin str="MARKET CLOSING";nch=14;fg=12'hfd5;end
+   endcase
+   tx=10'd630-nch*7;
   end
-  else if(x>=566 && x<630 && y>=37 && y<49) begin
-   tx=566;ty=37;cw=7;chh=12;str={digit(cd_hh/10),digit(cd_hh%10),":",digit(cd_mm/10),digit(cd_mm%10),":",digit(cd_ss/10),digit(cd_ss%10)};
+  else if(x>=571 && x<630 && y>=37 && y<49) begin
+   tx=571;ty=37;cw=7;chh=12;str={digit(cd_hh/10),digit(cd_hh%10),":",digit(cd_mm/10),digit(cd_mm%10),":",digit(cd_ss/10),digit(cd_ss%10)};
    nch=8;fg=MUTED;text_area=1;
   end
-  else if(x>=18 && x<110 && y>=88 && y<107) begin tx=18;ty=88;cw=11;chh=19;fsize=1;nch=6;bcd=d0;text_area=1;end
-  else if(x>=231 && x<320 && y>=88 && y<107) begin tx=231;ty=88;cw=11;chh=19;fsize=1;nch=6;bcd=d1;text_area=1;end
-  else if(x>=433 && x<525 && y>=88 && y<107) begin tx=433;ty=88;cw=11;chh=19;fsize=1;nch=6;bcd=d2;text_area=1;end
+  else if(x>=18 && x<84 && y>=88 && y<107) begin tx=18;ty=88;cw=11;chh=19;fsize=1;nch=6;bcd=d0;text_area=1;end
+  else if(x>=231 && x<297 && y>=88 && y<107) begin tx=231;ty=88;cw=11;chh=19;fsize=1;nch=6;bcd=d1;text_area=1;end
+  else if(x>=433 && x<499 && y>=88 && y<107) begin tx=433;ty=88;cw=11;chh=19;fsize=1;nch=6;bcd=d2;text_area=1;end
   else if(x>=86 && x<150 && y>=94 && y<106) begin tx=86;ty=94;str=price_seen[0]?"LIVE":"+0.40%";nch=price_seen[0]?4:6;fg=GREEN;text_area=1;end
   else if(x>=299 && x<364 && y>=94 && y<106) begin tx=299;ty=94;str=price_seen[1]?"LIVE":"-0.24%";nch=price_seen[1]?4:6;fg=RED;text_area=1;end
   else if(x>=502 && x<566 && y>=94 && y<106) begin tx=502;ty=94;str=price_seen[2]?"LIVE":"+0.39%";nch=price_seen[2]?4:6;fg=GREEN;text_area=1;end
@@ -250,21 +311,35 @@ endcase end endfunction
   else if(x>=158 && x<191 && y>=183 && y<195) begin tx=158;ty=183;str="Line";nch=4;fg=line_mode?WHITE:MUTED;text_area=1;end
   else if(x>=194 && x<245 && y>=183 && y<195) begin tx=194;ty=183;str="Candles";nch=7;fg=!line_mode?WHITE:MUTED;text_area=1;end
   // Chart's time axis
-  else if(y>=398 && y<410) begin
-   ty=398;fg=MUTED;
-   if(x>=20 && x<60) begin tx=20;str=(range_sel==0)?"15:55":(range_sel==4)?"09:30":"10:00";nch=5;text_area=1;end
-   else if(x>=123 && x<164) begin tx=123;str=(range_sel==0)?"15:56":(range_sel==4)?"11:07":"11:30";nch=5;text_area=1;end
-   else if(x>=229 && x<271) begin tx=229;str=(range_sel==0)?"15:57":(range_sel==4)?"12:45":"13:00";nch=5;text_area=1;end
-   else if(x>=337 && x<379) begin tx=337;str=(range_sel==0)?"15:58":(range_sel==4)?"14:22":"14:30";nch=5;text_area=1;end
-   else if(x>=415 && x<455) begin tx=415;str="16:00";nch=5;text_area=1;end
+  else if(y>=398 && y<410 && x<460) begin
+   ty=398;fg=MUTED;nch=5;
+   if(x>=20 && x<55) begin tx=20;str="09:30";text_area=1;end
+   else if(x>=117 && x<152) begin tx=117;str="11:07";text_area=1;end
+   else if(x>=215 && x<250) begin tx=215;str="12:45";text_area=1;end
+   else if(x>=312 && x<347) begin tx=312;str="14:22";text_area=1;end
+   else if(x>=410 && x<445) begin tx=410;str="16:00";text_area=1;end
   end
-  else if(x>=478 && x<619 && y>=170 && y<189) begin tx=478;ty=170;cw=11;chh=19;fsize=1;str="$10,000.00";nch=10;text_area=1;end
-  else if(x>=478 && x<619 && y>=214 && y<233) begin tx=478;ty=214;cw=11;chh=19;fsize=1;str="$10,000.00";nch=10;text_area=1;end
-  else if(x>=478 && x<610 && y>=257 && y<276) begin tx=478;ty=257;cw=11;chh=19;fsize=1;str="$0.00";nch=5;text_area=1;end
-  else if(x>=478 && x<620 && y>=342 && y<414) begin
-   tx=478;ty=(y<366)?342:(y<390)?366:390;fg=MUTED;
-   case(ty) 342:str="SPY    --     --";366:str="QQQ    --     --";default:str="DIA    --     --";endcase
-   nch=16;text_area=1;
+  else if(x>=478 && x<632 && y>=170 && y<189) begin tx=478;ty=170;cw=11;chh=19;fsize=1;kind=1;bcd=total_d;nch=14;text_area=1;end
+  else if(x>=478 && x<632 && y>=214 && y<233) begin tx=478;ty=214;cw=11;chh=19;fsize=1;kind=1;bcd=cash_d;nch=14;text_area=1;end
+  else if(x>=478 && x<632 && y>=257 && y<276) begin tx=478;ty=257;cw=11;chh=19;fsize=1;kind=1;bcd=inv_d;nch=14;text_area=1;end
+  else if(x>=478 && x<620 && y>=342 && y<402) begin
+   // "SPY    10  $6,012.34": ticker, shares (right-aligned), value (right-aligned)
+   tx=478;ty=(y<366)?342:(y<390)?366:390;kind=2;nch=20;text_area=1;
+   fg=(ty==342 && holdings_flat[15:0]!=0 || ty==366 && holdings_flat[47:32]!=0 ||
+       ty==390 && holdings_flat[79:64]!=0) ? WHITE : MUTED;
+  end
+  // Order line next to the Buy / Sell buttons: quantity and the last result
+  else if(x>=140 && x<196 && y>=427 && y<439) begin tx=140;ty=427;kind=3;nch=8;fg=MUTED;text_area=1;end
+  else if(x>=200 && x<370 && y>=427 && y<439) begin
+   tx=200;ty=427;nch=24;text_area=1;
+   case(order_status)
+    0:begin str="READY                   ";fg=MUTED;end
+    1:begin str="ORDER FILLED            ";fg=GREEN;end
+    2:begin str="CLOSED / WAIT FOR QUOTE ";fg=RED;end
+    3:begin str="INSUFFICIENT CASH       ";fg=RED;end
+    4:begin str="INSUFFICIENT SHARES     ";fg=RED;end
+    default:begin str="INVALID ORDER           ";fg=RED;end
+   endcase
   end
   else if(x>=42 && x<70 && y>=460 && y<472) begin
    tx=42;ty=460;case(selected)0:str="SPY";1:str="QQQ";default:str="DIA";endcase
@@ -291,6 +366,17 @@ endcase end endfunction
     default:indexchar=offx/15;
    endcase
    if(indexchar>=nch || offy>=chh) text_area=0;
+   else if(kind==1) ch=money_left(bcd,indexchar);
+   else if(kind==2) begin
+    if(indexchar<3) ch=(ty==342)?(indexchar==0?"S":indexchar==1?"P":"Y"):
+                      (ty==366)?"Q":(indexchar==0?"D":indexchar==1?"I":"A");
+    else if(indexchar>=4 && indexchar<9)
+     ch=count_at((ty==342)?s0_d:(ty==366)?s1_d:s2_d, 8-indexchar);
+    else if(indexchar>=10)
+     ch=money_at((ty==342)?v0_d:(ty==366)?v1_d:v2_d, 19-indexchar);
+    else ch=" ";
+   end
+   else if(kind==3) ch=(indexchar<4)?txtch("QTY ",4,indexchar):count_at(q_d,7-indexchar);
    else if(str==0) ch=small_money(bcd,indexchar[3:0],(tx==348));
    else ch=txtch(str,nch,indexchar);
   end
@@ -353,11 +439,8 @@ endcase end endfunction
   endcase
   border_active=keyboard_enabled && !modal && (x>=fx && x<fx+fw && y>=fy && y<fy+fh)
                &&(x==fx || x==fx+fw-1 || y==fy || y==fy+fh-1);
-  if(inside_chart) begin
-   px=grid?12'h293:12'h111;
-   if(line_mode && chart_line) px=WHITE;
-   else if(!line_mode && chart_candle) px=(y_c<=y_o)?GREEN:RED;
-  end
+  if(inside_chart)
+   px=grid?12'h293:12'h111;          // the price line is added by chart_view
   if(text_area && glyph) px=fg;
   if(border_active) px=12'h9bc;
   // Modal: overlay content over a dimmed background. Physical controls are

@@ -23,7 +23,7 @@ add_files -fileset constrs_1 [file join $repo constraints nexys_a7.xdc]
 set_property top top [current_fileset]
 
 add_files -fileset sim_1 [glob [file join $repo testbenches *.v]]
-set_property top screen_layout_tb [get_filesets sim_1]
+set_property top top_tb [get_filesets sim_1]
 
 update_compile_order -fileset sources_1
 

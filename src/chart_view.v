@@ -19,7 +19,8 @@ module chart_view #(
     parameter X0     = 80,     // left edge of the chart (pixels)
     parameter PLOT_W = 390,    // one column per minute
     parameter Y_TOP  = 200,    // top edge
-    parameter Y_BOT  = 447     // bottom edge
+    parameter Y_BOT  = 447,    // bottom edge
+    parameter DRAW_GRID = 1    // 0 = only the price line (the V11 screen has its own grid)
     )(
     input             clk,
     input             rst,
@@ -236,7 +237,7 @@ module chart_view #(
             chart_rgb <= 0;
         end
         else if (pixel_tick) begin
-            chart_on <= in_plot && (on_line || on_edge || on_hgrid || on_vgrid);
+            chart_on <= in_plot && (on_line || (DRAW_GRID && (on_edge || on_hgrid || on_vgrid)));
             if (on_line)
                 chart_rgb <= WHITE;
             else if (on_edge)

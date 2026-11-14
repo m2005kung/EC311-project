@@ -6,7 +6,6 @@ Python scripts that run on the laptop connected to the board.
 |---|---|
 | `fetch_prices.py` | Downloads one trading day (or several) of one-second prices and saves them as CSV files |
 | `replay.py` | Sends a downloaded day to the board over the USB cable, one second at a time |
-| `make_font.py` | Makes `src/font_8x16.mem`, the character shapes on the VGA screen |
 
 ## Downloading Price Data
 
@@ -136,16 +135,6 @@ Notes:
 - The board ignores prices while its clock says the market is closed (`price_store` freezes them). The time-sync packets keep the board's clock on the data's time, so this only happens before 09:30:00 or after 16:00:00.
 - Leave SW13 (demo mode) off during a replay. Use `--speed` to play faster.
 - LED 4 turns on if a packet arrives damaged. It turns off at the next good price.
-
-## Changing the Screen Font
-
-The characters on the VGA screen come from `src/font_8x16.mem`. Do not edit that file by hand. The shapes are drawn as text in `host/make_font.py`:
-
-```python
-"A": [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
-```
-
-Change or add a drawing, run `python3 host/make_font.py`, and commit both files. In Vivado, add `src/font_8x16.mem` as a design source, or the screen will be blank.
 
 ## Choosing Dates
 

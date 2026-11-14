@@ -56,7 +56,6 @@ Right after programming, before you send any data:
 | CPU RESET button | The clock goes back to 09:29:50 |
 | SW14 on | The 7-segment display shows the countdown instead of the clock |
 | SW13 on | The clock runs 60 times faster |
-| BTNC | Switches to Rad's V11 screen and back |
 | SW1-SW0, or keys 1 / 2 / 3 (with data) | The chart switches between SPY, QQQ, and DIA. Use a plain wired USB keyboard in the USB HOST port; keyboards with built-in hubs, wireless dongles, and many gaming keyboards don't work there. |
 
 If all of this works, the clock, the market status, the VGA output, and the 7-segment display work on the hardware.
@@ -103,7 +102,7 @@ To play faster, add `--speed 10` (10 seconds of data each second). Leave SW13 of
 |---|---|
 | `build.tcl` cannot find files | The `cd` path is wrong. Use forward slashes and check that `vivado/build.tcl` is inside that folder. |
 | Monitor says "no signal" | Check the VGA cable and the monitor's input source. Program the board again. |
-| Monitor has a signal but the screen is black | A `.mem` file did not load. Check that `font_8x16.mem` and the `v11_*.mem` files are in Design Sources. The build script adds them automatically. |
+| Monitor has a signal but the screen is black | A `.mem` file did not load. Check that the four `v11_*.mem` files are in Design Sources. The build script adds them automatically. |
 | `--list-ports` shows nothing | Check the cable and the power switch. Unplug the cable and plug it back in. |
 | "Could not open COM4" | Another program is using the port (a serial monitor, or a second `replay.py`). Close it. |
 | Prices do not change and LED 0 is off | The board thinks the market is closed. Start with `--start 09:30:00` or later. |

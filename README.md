@@ -1,6 +1,6 @@
 # EC311 FPGA Project
 
-> **Two screens:** press **BTNC** to switch the VGA between the main screen (live chart and paper-trading account) and Rad's V11 screen (live clock and prices in a polished layout; its chart and account cards are still demo data). See [CHANGES_V11.md](CHANGES_V11.md).
+> **Screen:** the VGA shows Rad's V11 dashboard design with live data: clock, market status, prices, the chart of the selected index, the paper-trading account, and holdings. See [CHANGES_V11.md](CHANGES_V11.md).
 
 **Wall Street Trading Clock and Market Dashboard.** FPGA final project for EC 311 (Introduction to Digital Logic Design), Fall 2026.
 
@@ -69,7 +69,7 @@ Step-by-step for the lab (Windows + Vivado): [docs/lab-checklist.md](docs/lab-ch
 2. Turn on the board, then `source vivado/program.tcl`.
 3. Send prices: `py host\replay.py 2025-06-12 --port COM4` (see [host/README.md](host/README.md)).
 
-To make the project by hand instead: part `xc7a100tcsg324-1`; add every file in `src/` (including `font_8x16.mem`) as design sources and `constraints/nexys_a7.xdc` as the constraint; the top module is `top`.
+To make the project by hand instead: part `xc7a100tcsg324-1`; add every file in `src/` (including all the `.mem` files) as design sources and `constraints/nexys_a7.xdc` as the constraint; the top module is `top`.
 
 ### Which Tool Should I Use?
 
@@ -125,18 +125,15 @@ Block diagram, packet format, and board controls: [docs/architecture.md](docs/ar
 | `packet_parser` | Turns bytes into price and time packets |
 | `price_store` | Latest price of each index; frozen while the market is closed |
 | `chart_history` | Each minute's closing price for each index |
-| `chart_view` | Draws the chart of the selected index |
+| `chart_view` | Draws the price line of the selected index in the V11 chart area |
 | `udiv` | Divider (chart scale) |
 | `keyboard` | USB keyboard: keys 1 / 2 / 3 pick the chart |
 | `trade_controls` | Debounced trading switches: stock, quantity, buy and sell |
 | `portfolio` | Paper-trading account: cash, shares, total value, order checks |
-| `v11_dashboard` | Rad's V11 screen (BTNC): picture background, large fonts, live clock and prices |
+| `v11_dashboard` | The screen (Rad's V11 design): picture background, large fonts, live clock, prices, account, and holdings |
 | `bin_to_bcd` | Binary to decimal digits for the displays |
 | `seven_seg` | 7-segment display driver |
 | `vga_sync` | 640x480 VGA timing |
-| `vga_text` | Draws the 80 x 30 text grid |
-| `font_rom` | Character bitmaps |
-| `screen_layout` | What text goes where on the screen |
 
 Each module is in `src/<module>.v`, and its testbench is `testbenches/<module>_tb.v`. The constraint file is `constraints/nexys_a7.xdc`.
 

@@ -9,8 +9,6 @@ create_clock -add -name sys_clk_pin -period 10.00 -waveform {0 5} [get_ports clk
 ## Reset: CPU RESET button, active low
 set_property -dict { PACKAGE_PIN C12 IOSTANDARD LVCMOS33 } [get_ports cpu_rst_n]
 
-## Center button: switch between the two screens
-set_property -dict { PACKAGE_PIN N17 IOSTANDARD LVCMOS33 } [get_ports btn_c]
 
 ## Switches (sw[8] and sw[9] are on a 1.8 V bank)
 set_property -dict { PACKAGE_PIN J15 IOSTANDARD LVCMOS33 } [get_ports {sw[0]}]
@@ -101,28 +99,17 @@ set_property CONFIG_MODE SPIx4 [current_design]
 set_property BITSTREAM.CONFIG.SPI_BUSWIDTH 4 [current_design]
 set_property BITSTREAM.CONFIG.CONFIGRATE 33 [current_design]
 
-## Timing exceptions for the VGA text path
+## Timing exceptions for the V11 screen (u_v11_dashboard)
 ## The pixel position (x, y) changes once every 4 clocks (25 MHz pixel clock),
-## and the font ROM address is used 3 clocks later, so that path gets 3 clocks.
-set_multicycle_path -setup 3 -from [get_cells -hier -filter {NAME =~ *u_vga_sync/x_reg* || NAME =~ *u_vga_sync/y_reg*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
-set_multicycle_path -hold 2  -from [get_cells -hier -filter {NAME =~ *u_vga_sync/x_reg* || NAME =~ *u_vga_sync/y_reg*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
-## Prices and the clock change about once a second. Turning them into decimal
-## digits for the screen takes more than one 10 ns clock, but the values stay
-## the same for millions of clocks, so these paths are not timed.
-set_false_path -from [get_cells -hier -filter {NAME =~ *u_price_store/price_reg*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
-set_false_path -from [get_cells -hier -filter {NAME =~ *u_clock/*_reg*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
-
-## The chart's price labels also change only once a frame, so the paths
-## from them to the screen text are not timed either.
-set_false_path -from [get_cells -hier -filter {NAME =~ *u_chart_view/axis_*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
-
-## Portfolio registers feed the slow-changing account text.
-set_false_path -from [get_cells -hier -filter {NAME =~ *u_portfolio/*}] -to [get_cells -hier -filter {NAME =~ *u_vga_text/*}]
-
-## Rad's V11 screen (u_v11_dashboard) works the same way as the text screen:
-## x and y change once every 4 clocks and the pixel is used 3 clocks later,
-## and the clock and price values change about once a second.
+## and the ROM addresses made from it are used 3 clocks later, so that path
+## gets 3 clocks.
 set_multicycle_path -setup 3 -from [get_cells -hier -filter {NAME =~ *u_vga_sync/x_reg* || NAME =~ *u_vga_sync/y_reg*}] -to [get_cells -hier -filter {NAME =~ *u_v11_dashboard/*}]
 set_multicycle_path -hold 2  -from [get_cells -hier -filter {NAME =~ *u_vga_sync/x_reg* || NAME =~ *u_vga_sync/y_reg*}] -to [get_cells -hier -filter {NAME =~ *u_v11_dashboard/*}]
+## Prices, the clock, and the account change about once a second or on a
+## trade. Turning them into decimal digits takes more than one 10 ns clock,
+## but the values stay the same for millions of clocks, so these paths are
+## not timed.
 set_false_path -from [get_cells -hier -filter {NAME =~ *u_price_store/price_reg*}] -to [get_cells -hier -filter {NAME =~ *u_v11_dashboard/*}]
 set_false_path -from [get_cells -hier -filter {NAME =~ *u_clock/*_reg*}] -to [get_cells -hier -filter {NAME =~ *u_v11_dashboard/*}]
+set_false_path -from [get_cells -hier -filter {NAME =~ *u_portfolio/*}] -to [get_cells -hier -filter {NAME =~ *u_v11_dashboard/*}]
+set_false_path -from [get_cells -hier -filter {NAME =~ *u_trade_controls/*}] -to [get_cells -hier -filter {NAME =~ *u_v11_dashboard/*}]

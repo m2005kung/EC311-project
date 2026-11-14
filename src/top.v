@@ -8,8 +8,8 @@
 // whichever changed last wins. Trading uses the same index.
 // Paper trading (Dylan): SW11-2 set the quantity (value + 1), raising SW15
 // buys and raising SW12 sells. The account starts with $10,000.00.
-// BTNC switches the VGA between our screen (live chart and account) and
-// Rad's V11 screen (live prices and clock; its chart is demo data).
+// The VGA shows Rad's V11 screen with live data: clock, market status,
+// prices, the chart of the selected index, the account, and holdings.
 // SW13 is demo mode (the clock runs 60 times faster).
 // SW14 makes the 7-seg show the countdown, not the clock.
 // LED0 is market open, LED2-1 show market_state, LED4 is a packet error.
@@ -25,7 +25,6 @@ module top #(
     )(
     input         clk_100mhz,
     input         cpu_rst_n,    // red CPU RESET button, active-low
-    input         btn_c,        // center button: switch between the two screens
     input  [15:0] sw,
     output [15:0] led,
     output [6:0]  seg,          // segments a-g, active-low
@@ -265,11 +264,13 @@ module top #(
         .meta_max    (meta_max)
     );
 
+    // The price line goes in the V11 chart area: one column per minute,
+    // x 20-409, between the V11 grid lines at y 219 and 387
     wire        chart_on;
     wire [11:0] chart_rgb;
-    wire [31:0] axis_hi, axis_lo;
+    wire [31:0] axis_hi, axis_lo;     // not shown on the V11 screen
 
-    chart_view u_chart_view (
+    chart_view #(.X0(20), .PLOT_W(390), .Y_TOP(219), .Y_BOT(387), .DRAW_GRID(0)) u_chart_view (
         .clk       (clk),
         .rst       (rst),
         .sel_index (sel_index),
@@ -289,62 +290,8 @@ module top #(
         .axis_lo   (axis_lo)
     );
 
-    wire [6:0]  char_col;
-    wire [4:0]  char_row;
-    wire [7:0]  char_code;
-    wire [11:0] char_color;
-
-    screen_layout u_screen_layout (
-        .char_col        (char_col),
-        .char_row        (char_row),
-        .hh              (hh),
-        .mm              (mm),
-        .ss              (ss),
-        .weekday         (weekday),
-        .market_state    (market_state),
-        .cd_hh           (cd_hh),
-        .cd_mm           (cd_mm),
-        .cd_ss           (cd_ss),
-        .prices_flat     (prices_flat),
-        .sel_index       (sel_index),
-        .axis_hi         (axis_hi),
-        .axis_lo         (axis_lo),
-        .cash_cents      (cash_cents),
-        .total_cents     (total_cents),
-        .holdings_flat   (holdings_flat),
-        .trade_quantity  (trade_quantity),
-        .trade_status    (trade_status),
-        .char_code       (char_code),
-        .char_color      (char_color)
-    );
-
-    wire [11:0] text_rgb;
-    wire        text_hs, text_vs;
-
-    vga_text u_vga_text (
-        .clk       (clk),
-        .rst       (rst),
-        .pixel_tick(pixel_tick),
-        .video_on  (video_on),
-        .hsync_in  (hsync_raw),
-        .vsync_in  (vsync_raw),
-        .x         (px_x),
-        .y         (px_y),
-        .char_col  (char_col),
-        .char_row  (char_row),
-        .char_code (char_code),
-        .char_color(char_color),
-        .hsync_out (text_hs),
-        .vsync_out (text_vs),
-        .rgb       (text_rgb)
-    );
-
-    // The chart is drawn on top of the text
-    wire [11:0] main_rgb = chart_on ? chart_rgb : text_rgb;
-
-    // Rad's V11 screen: the same live clock, prices, and selected index.
-    // Its chart and account cards are still demo data, and its toolbar,
-    // focus outline, and trade pop-up are not used (no terminal keyboard).
+    // Rad's V11 screen, with live data. Its toolbar, focus outline, and
+    // trade pop-up are not used (there is no terminal keyboard).
     reg [2:0] price_seen = 3'b000;      // a price has come in for each index
     always @(posedge clk) begin
         if (rst)
@@ -370,38 +317,17 @@ module top #(
         .focus(4'd0), .keyboard_enabled(1'b0),
         .modal(1'b0), .sell_mode(1'b0),
         .dollars_mode(1'b0), .quantity(16'd0),
+        .cash(cash_cents[31:0]), .total(total_cents[31:0]),
+        .holdings_flat(holdings_flat),
+        .order_qty(trade_quantity), .order_status(trade_status),
         .rgb(v11_rgb), .hs(v11_hs), .vs(v11_vs)
     );
 
-    // BTNC switches between the two screens. Two flip-flops sync the button,
-    // then it has to stay the same for 20 ms before a press counts.
-    localparam BTN_STABLE = (CLK_FREQ < 50) ? 1 : CLK_FREQ / 50;
-    reg [1:0]  btn_sync = 0;
-    reg        btn_level = 0;
-    reg [31:0] btn_count = 0;
-    reg        show_v11 = 0;            // 0 = our screen, 1 = Rad's V11
-    always @(posedge clk) begin
-        btn_sync <= {btn_sync[0], btn_c};
-        if (rst) begin
-            btn_level <= 0;
-            btn_count <= 0;
-            show_v11  <= 0;
-        end
-        else if (btn_sync[1] == btn_level)
-            btn_count <= 0;
-        else if (btn_count == BTN_STABLE - 1) begin
-            btn_count <= 0;
-            btn_level <= btn_sync[1];
-            if (btn_sync[1])            // pressed (not released)
-                show_v11 <= !show_v11;
-        end
-        else
-            btn_count <= btn_count + 1;
-    end
-
-    assign {vga_r, vga_g, vga_b} = show_v11 ? v11_rgb : main_rgb;
-    assign vga_hs = show_v11 ? v11_hs : text_hs;
-    assign vga_vs = show_v11 ? v11_vs : text_vs;
+    // The price line is drawn on top of the V11 picture. Both change on
+    // pixel_tick, so they stay in step.
+    assign {vga_r, vga_g, vga_b} = chart_on ? chart_rgb : v11_rgb;
+    assign vga_hs = v11_hs;
+    assign vga_vs = v11_vs;
 
     // 7-seg display: HH.MM.SS (clock), or the countdown when sw[14] is on
     wire [6:0] show_h = sw[14] ? cd_hh : {2'b00, hh};
