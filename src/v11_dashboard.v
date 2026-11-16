@@ -24,8 +24,8 @@ module v11_dashboard(
  // Live account from portfolio (cents), shares, and the last order
  input [31:0] cash,
  input [31:0] total,
- input [95:0] holdings_flat,
- input [10:0] order_qty,
+ input [191:0] holdings_flat, position_cents_flat,
+ input [10:0] order_dollars,
  input [2:0] order_status,
  // Chart time range (range_sel: 0 1m, 1 5m, 2 30m, 3 1h, 4 5h, 5 1D) and
  // the five times under the chart from chart_view: {hh5, mm6, ss6} each
@@ -159,20 +159,31 @@ endcase end endfunction
  // Account cards and holdings, from portfolio
  wire [31:0] invested = (total > cash) ? total - cash : 32'd0;
  wire [39:0] cash_d, total_d, inv_d, v0_d, v1_d, v2_d;
- wire [19:0] s0_d, s1_d, s2_d, q_d;
- wire [47:0] val0 = holdings_flat[15:0]  * prices_flat[31:0];
- wire [47:0] val1 = holdings_flat[47:32] * prices_flat[63:32];
- wire [47:0] val2 = holdings_flat[79:64] * prices_flat[95:64];
+ wire [39:0] s0_d, s1_d, s2_d;
+ wire [19:0] q_d;
+ // Show two decimal places for positions below 100 shares.
+ wire [63:0] shares0 = holdings_flat[63:0];
+ wire [63:0] shares1 = holdings_flat[127:64];
+ wire [63:0] shares2 = holdings_flat[191:128];
+ wire [79:0] hundredths0 = shares0 * 80'd100 + 80'd2147483648;
+ wire [79:0] hundredths1 = shares1 * 80'd100 + 80'd2147483648;
+ wire [79:0] hundredths2 = shares2 * 80'd100 + 80'd2147483648;
+ wire fraction0 = hundredths0[79:32] < 10000;
+ wire fraction1 = hundredths1[79:32] < 10000;
+ wire fraction2 = hundredths2[79:32] < 10000;
+ wire [31:0] display0 = fraction0 ? hundredths0[63:32] : shares0[63:32];
+ wire [31:0] display1 = fraction1 ? hundredths1[63:32] : shares1[63:32];
+ wire [31:0] display2 = fraction2 ? hundredths2[63:32] : shares2[63:32];
  bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bc(.bin(cash),.bcd(cash_d));
  bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bt(.bin(total),.bcd(total_d));
  bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bi(.bin(invested),.bcd(inv_d));
- bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bv0(.bin(val0[31:0]),.bcd(v0_d));
- bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bv1(.bin(val1[31:0]),.bcd(v1_d));
- bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bv2(.bin(val2[31:0]),.bcd(v2_d));
- bin_to_bcd #(.BIN_W(16),.DIGITS(5)) bs0(.bin(holdings_flat[15:0]),.bcd(s0_d));
- bin_to_bcd #(.BIN_W(16),.DIGITS(5)) bs1(.bin(holdings_flat[47:32]),.bcd(s1_d));
- bin_to_bcd #(.BIN_W(16),.DIGITS(5)) bs2(.bin(holdings_flat[79:64]),.bcd(s2_d));
- bin_to_bcd #(.BIN_W(16),.DIGITS(5)) bq(.bin({5'b0,order_qty}),.bcd(q_d));
+ bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bv0(.bin(position_cents_flat[0 +: 32]),.bcd(v0_d));
+ bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bv1(.bin(position_cents_flat[64 +: 32]),.bcd(v1_d));
+ bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bv2(.bin(position_cents_flat[128 +: 32]),.bcd(v2_d));
+ bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bs0(.bin(display0),.bcd(s0_d));
+ bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bs1(.bin(display1),.bcd(s1_d));
+ bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bs2(.bin(display2),.bcd(s2_d));
+ bin_to_bcd #(.BIN_W(16),.DIGITS(5)) bq(.bin({5'b0,order_dollars}),.bcd(q_d));
 
  // Money like "$12,345.67". pos counts from the right (0 = last cents digit).
  function [7:0] money_at;
@@ -269,6 +280,8 @@ endcase end endfunction
  reg [1:0] fsize;
  reg [8*24-1:0] str;
  reg [39:0] bcd;
+ wire [19:0] row_shares = (y<365)?s0_d[19:0]:(y<395)?s1_d[19:0]:s2_d[19:0];
+ wire row_fraction = (y<365)?fraction0:(y<395)?fraction1:fraction2;
  reg [1:0] kind;              // 0 string or price, 1 account money, 2 holdings row, 3 quantity
  reg erase;                   // clear this field's box to ecol before drawing (hides the picture's text)
  reg [16:0] lab;              // one time label: {hh, mm, ss}
@@ -353,13 +366,13 @@ endcase end endfunction
   else if(x>=478 && x<620 && y>=214 && y<233) begin tx=478;ty=214;cw=11;chh=19;fsize=1;kind=1;bcd=cash_d;nch=14;text_area=1;erase=1;ecol=12'h112;end
   else if(x>=478 && x<620 && y>=257 && y<276) begin tx=478;ty=257;cw=11;chh=19;fsize=1;kind=1;bcd=inv_d;nch=14;text_area=1;erase=1;ecol=12'h112;end
   else if(x>=478 && x<620 && ((y>=344 && y<356) || (y>=374 && y<386) || (y>=404 && y<416))) begin
-   // "SPY    10  $6,012.34": ticker, shares (right-aligned), value (right-aligned).
+   // "SPY  0.05    $300.00": ticker, shares (right-aligned), value (right-aligned).
    // Rows sit between the picture's divider lines at y 335, 365, and 395.
    tx=478;ty=(y<365)?344:(y<395)?374:404;kind=2;nch=20;text_area=1;erase=1;
-   fg=(ty==344 && holdings_flat[15:0]!=0 || ty==374 && holdings_flat[47:32]!=0 ||
-       ty==404 && holdings_flat[79:64]!=0) ? WHITE : MUTED;
+   fg=(ty==344 && shares0!=0 || ty==374 && shares1!=0 ||
+       ty==404 && shares2!=0) ? WHITE : MUTED;
   end
-  // Order line next to the Buy / Sell buttons: quantity and the last result
+  // Order line next to the Buy / Sell buttons: dollar amount and the last result
   else if(x>=140 && x<196 && y>=427 && y<439) begin tx=140;ty=427;kind=3;nch=8;fg=MUTED;text_area=1;erase=1;end
   else if(x>=196 && x<370 && y>=427 && y<439) begin
    tx=196;ty=427;nch=24;text_area=1;erase=1;
@@ -369,6 +382,7 @@ endcase end endfunction
     2:begin str="CLOSED / WAIT FOR QUOTE ";fg=RED;end
     3:begin str="INSUFFICIENT CASH       ";fg=RED;end
     4:begin str="INSUFFICIENT SHARES     ";fg=RED;end
+    6:begin str="PROCESSING              ";fg=MUTED;end
     default:begin str="INVALID ORDER           ";fg=RED;end
    endcase
   end
@@ -403,12 +417,17 @@ endcase end endfunction
     if(indexchar<3) ch=(ty==344)?(indexchar==0?"S":indexchar==1?"P":"Y"):
                       (ty==374)?"Q":(indexchar==0?"D":indexchar==1?"I":"A");
     else if(indexchar>=4 && indexchar<9)
-     ch=count_at((ty==344)?s0_d:(ty==374)?s1_d:s2_d, 8-indexchar);
+     case (indexchar)
+      4: ch=row_fraction ? (row_shares[15:12]==0 ? " " : digit(row_shares[15:12])) : count_at(row_shares,4);
+      5: ch=row_fraction ? digit(row_shares[11:8]) : count_at(row_shares,3);
+      6: ch=row_fraction ? "." : count_at(row_shares,2);
+      default: ch=digit(row_shares[4*(8-indexchar)+:4]);
+     endcase
     else if(indexchar>=10)
      ch=money_at((ty==344)?v0_d:(ty==374)?v1_d:v2_d, 19-indexchar);
     else ch=" ";
    end
-   else if(kind==3) ch=(indexchar<4)?txtch("QTY ",4,indexchar):count_left(q_d,indexchar-4);
+   else if(kind==3) ch=(indexchar==0)?"$":count_left(q_d,indexchar-1);
    else if(str==0) ch=small_money(bcd,indexchar[3:0],(tx==348));
    else ch=txtch(str,nch,indexchar);
   end

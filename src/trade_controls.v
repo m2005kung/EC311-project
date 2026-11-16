@@ -7,7 +7,7 @@ module trade_controls #(
     input [15:0] sw,
     output reg buy, sell,
     output [1:0] stock,
-    output [10:0] quantity
+    output [10:0] order_dollars
     );
 
     (* ASYNC_REG = "TRUE" *) reg [15:0] sw_meta, sw_sync;
@@ -15,7 +15,7 @@ module trade_controls #(
     reg [31:0] stable_count;
 
     assign stock = (stable[1:0] == 2'd3) ? 2'd2 : stable[1:0];
-    assign quantity = {1'b0, stable[11:2]} + 11'd1;
+    assign order_dollars = {1'b0, stable[11:2]} + 11'd1;
 
     always @(posedge clk) begin
         if (rst) begin

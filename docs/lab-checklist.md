@@ -112,4 +112,4 @@ To play faster, add `--speed 10` (10 seconds of data each second). Leave SW13 of
 
 ## What This Version Has
 
-The clock, the price feed, and the screen with a chart of one index. It also has paper trading: set the quantity on SW11-SW2, raise SW15 to buy or SW12 to sell the index on the chart. The account starts at $10,000.00. Strategies and indicators are not in this version.
+The clock, the price feed, and the screen with a chart of one index. It also has paper trading: set the dollar amount minus one on SW11-SW2, raise SW15 to buy or SW12 to sell the index on the chart. The account starts at $10,000.00. Strategies and indicators are not in this version.

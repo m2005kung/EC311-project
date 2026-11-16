@@ -79,7 +79,7 @@ Inputs
              arrows step the chart time range (1m 5m 30m 1h 5h 1D). Plain wired
              USB keyboard in the USB HOST port.
   SW1-0      Also pick the chart: 0 SPY, 1 QQQ, 2 or 3 DIA (last change wins)
-  SW11-2     Order quantity minus 1 (all off = 1 share)
+  SW11-2     Order dollars minus 1 (all off = $1)
   SW15       Raise to buy the index on the chart
   SW12       Raise to sell it
   SW13       Demo mode: the clock runs 60 times faster
