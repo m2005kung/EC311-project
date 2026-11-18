@@ -148,26 +148,41 @@ module top_tb(
     sw[12] = 0;
     repeat (CLK_FREQ / 50 + 10) @(negedge clk);
 
-    // 4. Market closed at 17:00: new prices are ignored
+    // 4. Key 2 picks QQQ for trading too: $300 of QQQ at $500.00, not SPY.
+    //    Key 1 goes back to SPY afterwards.
+    send_packet(8'h01, 32'd50_000);
+    send_key(8'h1E);
+    check(dut.sel_index, 1, "key 2 -> trade QQQ");
+    @(negedge clk) sw[15] = 1;
+    repeat (CLK_FREQ / 50 + 65) @(negedge clk);
+    check(dut.position_cents_flat[127:64], 30_000, "key-picked QQQ buy is $300");
+    check(dut.position_cents_flat[63:0], 2500, "SPY untouched by QQQ buy");
+    check(dut.cash_cents, 970_000, "QQQ buy debits $300");
+    sw[15] = 0;
+    repeat (CLK_FREQ / 50 + 10) @(negedge clk);
+    send_key(8'h16);
+    check(dut.sel_index, 0, "key 1 -> back to SPY");
+
+    // 5. Market closed at 17:00: new prices are ignored
     send_packet(8'h10, {8'd17, 8'd0, 8'd0, 8'd0});
     check(led[0], 0, "market closed LED");
     send_packet(8'h00, 32'd123_456);
     check(dut.prices_flat[31:0], 650_000, "price frozen while closed");
 
-    // 5. Key 2 on the keyboard picks QQQ for the chart, key 3 picks DIA
+    // 6. Key 2 on the keyboard picks QQQ for the chart, key 3 picks DIA
     check(dut.sel_index, 0, "chart starts on SPY");
     send_key(8'h1E);
     check(dut.sel_index, 1, "key 2 -> chart QQQ");
     send_key(8'h26);
     check(dut.sel_index, 2, "key 3 -> chart DIA");
 
-    // 6. Flipping SW0 still works after a key (last change wins).
+    // 7. Flipping SW0 still works after a key (last change wins).
     //    The switches are debounced for 20 ms (CLK_FREQ / 50 clocks).
     sw[0] = 1;
     repeat (CLK_FREQ / 50 + 10) @(posedge clk);
     check(dut.sel_index, 1, "SW0 on -> chart QQQ");
 
-    // 7. Chart time range: starts on 1D (5). Right arrow wraps to 1m (0),
+    // 8. Chart time range: starts on 1D (5). Right arrow wraps to 1m (0),
     //    BTNC steps to 5m (1), left arrow goes back to 1m (0).
     check(dut.chart_range, 5, "range starts on 1D");
     send_key(8'hE0); send_key(8'h74);
