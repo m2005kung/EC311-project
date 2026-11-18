@@ -32,7 +32,6 @@ module portfolio #(
     reg pending_buy;
     reg [1:0] pending_stock;
     reg [17:0] pending_cents;
-    reg sufficient_position;
     wire [49:0] order_shares;
     wire done;
     udiv #(.NUM_WIDTH(50)) u_order_divider (
@@ -56,6 +55,22 @@ module portfolio #(
     wire [63:0] spy_value = position_cents(shares[0], prices_flat[31:0]);
     wire [63:0] qqq_value = position_cents(shares[1], prices_flat[63:32]);
     wire [63:0] dia_value = position_cents(shares[2], prices_flat[95:64]);
+    // Value of the pending stock's position, for the sell check. The 64 x 32
+    // multiply is too wide for one 10 ns clock, so it is split over pipeline
+    // registers (Vivado puts them inside the DSPs). It is ready long before
+    // the divider finishes (51 clocks).
+    reg [63:0] check_shares = 0;
+    reg [31:0] check_price  = 0;
+    reg [95:0] check_p1 = 0, check_p2 = 0, check_p3 = 0;
+    always @(posedge clk) begin
+        check_shares <= shares[pending_stock];
+        check_price  <= prices_flat[32*pending_stock +: 32];
+        check_p1     <= check_shares * check_price;
+        check_p2     <= check_p1;
+        check_p3     <= check_p2 + 96'd2147483648;   // round to the nearest cent
+    end
+    wire sufficient_position = pending_cents <= check_p3[95:32];
+
     assign holdings_flat = {shares[2], shares[1], shares[0]};
     assign position_cents_flat = {dia_value, qqq_value, spy_value};
     assign total_cents = {2'b0, cash_cents} + {2'b0, spy_value}
@@ -70,7 +85,6 @@ module portfolio #(
             pending_buy <= 0;
             pending_stock <= 0;
             pending_cents <= 0;
-            sufficient_position <= 0;
             status <= READY;
         end else if (status == PENDING) begin
             if (done) begin
@@ -106,7 +120,6 @@ module portfolio #(
                 pending_buy <= buy;
                 pending_stock <= stock;
                 pending_cents <= order_cents;
-                sufficient_position <= order_cents <= position_cents_flat[64*stock +: 64];
                 status <= PENDING;
             end
         end
