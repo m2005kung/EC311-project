@@ -44,8 +44,21 @@ Submission Contents
   constraints/
     nexys_a7.xdc              Pin assignments and timing for top.v
 
+  send_prices.bat             Double-click: sends the prices to the board
+
+  vivado/
+    open_in_vivado.bat        Double-click: makes the project and opens it
+    build_and_program.bat     Double-click: builds the bitstream and programs
+                              the board (5 to 10 minutes)
+    create_project.tcl        Makes the Vivado project (used by the .bat files)
+    build.tcl                 Makes the project and the bitstream
+    program.tcl               Loads build/top.bit onto the board
+
   host/
     replay.py                 Sends a day of prices to the board
+    fetch_prices.py           Downloads more days from Alpaca (needs API keys)
+    README.md                 How to get Alpaca keys and use fetch_prices.py
+    .env.example              Copy to .env and fill in your Alpaca keys
     data/2025-06-12.csv       One trading day, one price per second
 
 
@@ -105,7 +118,18 @@ Market States
 
 How to Use
 ----------
-  Load it in Vivado (Windows lab computer):
+  Quick way (Windows, Vivado installed):
+  a. Unzip this folder somewhere with no spaces in the path,
+     for example C:\ec311-dashboard.
+  b. Plug the board into PROG/UART and turn it on.
+  c. Double-click vivado\build_and_program.bat. It builds the
+     bitstream and programs the board (5 to 10 minutes).
+     Or double-click vivado\open_in_vivado.bat to open the project
+     and click Generate Bitstream yourself.
+  d. Double-click send_prices.bat. Type the board's COM port when it
+     asks. Then go to step 9 below.
+
+  Load it in Vivado by hand:
   1. Create Project > RTL Project. Part: xc7a100tcsg324-1
      (Nexys A7-100T).
   2. Add Sources > design sources: every file in DesignSources/,
@@ -134,6 +158,13 @@ How to Use
      to about SPY $600.06, QQQ $530.90, DIA $428.18, then change about
      every second. LED4 stays off. Ctrl+C stops it.
      --speed 10 plays 10 seconds of data each second.
+     If the COM port is busy, close the Vivado Hardware Manager.
+
+  More trading days (optional):
+  10. Get free Alpaca paper-trading keys (host\README.md, step 1).
+      Copy host\.env.example to host\.env and paste the keys in.
+  11. py host\fetch_prices.py 2025-06-13
+      This makes host\data\2025-06-13.csv. Replay it like step 8.
 
 Design Notes
 ------------
