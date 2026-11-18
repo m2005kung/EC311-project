@@ -32,6 +32,7 @@ Submission Contents
     keyboard.v                USB keyboard: keys 1 2 3 pick the chart
     trade_controls.v          Debounced trading switches (Dylan)
     portfolio.v               Paper-trading account (Dylan)
+    day_change.v              Change of each index since the open
     v11_dashboard.v           The screen (Rad's V11 design, live data)
     v11_*.mem                 V11 picture and font ROMs (Rad)
     vga_sync.v                640x480 60 Hz VGA timing
@@ -74,6 +75,8 @@ Module Hierarchy
   |-- trade_controls  (u_trade_controls)
   |-- keyboard        (u_keyboard)
   |-- portfolio       (u_portfolio)
+  |-- day_change      (u_day_change)
+  |   `-- udiv        (u_div)
   |-- v11_dashboard   (u_v11_dashboard)
   |   `-- bin_to_bcd  (price digits)
   |-- vga_sync        (u_vga_sync)
@@ -90,7 +93,7 @@ Inputs
   BTNC       Next chart time range
   Keyboard   Keys 1 / 2 / 3 pick the index (SPY / QQQ / DIA); left / right
              arrows step the chart time range (1m 5m 30m 1h 5h 1D). Plain wired
-             USB keyboard in the USB HOST port.
+             USB keyboard in the USB HOST port. Keypad 4 / 6 also step it.
   SW1-0      Also pick the chart: 0 SPY, 1 QQQ, 2 or 3 DIA (last change wins)
   SW11-2     Order dollars minus 1 (all off = $1)
   SW15       Raise to buy the index on the chart
@@ -100,12 +103,15 @@ Inputs
 
 Outputs
 -------
-  VGA        Title, New York time, market status, countdown, the three
-             prices, and a chart of the selected index
+  VGA        Rad's V11 screen: New York time, market status, countdown,
+             the three prices and their change since the open, a chart of
+             the selected index with price labels, the account, holdings
   7-seg      HH.MM.SS (or the countdown when SW14 is on)
   LED0       Market open
   LED2-1     Market state (0 closed, 1 opens soon, 2 open, 3 closing)
   LED4       Last packet had an error
+  LED15-8    Last keyboard code (right arrow 74, left 6B, key 1 16).
+             If a key does nothing, this shows what the board got.
 
 Market States
 -------------

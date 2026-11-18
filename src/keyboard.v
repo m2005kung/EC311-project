@@ -12,6 +12,11 @@
 //   left  sends E0 6B ->  one pulse on range_prev
 //   right sends E0 74 ->  one pulse on range_next
 //
+// The arrows also count without the E0 (6B or 74 alone). The board's USB
+// chip may leave the E0 out, and keypad 4 / 6 (number lock off) are the
+// same keys anyway. last_code shows the last code on the LEDs, to check
+// what the board sends.
+//
 // Letting go of a key sends F0 and the code again (E0 F0 6B for an arrow).
 // The F0 is remembered, so a release does nothing.
 // A code only counts if its start, parity, and stop bits are right. If the
@@ -26,7 +31,8 @@ module keyboard #(
     input            ps2_data,     // from the keyboard (pin B2)
     output reg [1:0] sel_index,    // 0 SPY, 1 QQQ, 2 DIA
     output reg       range_prev,   // one clock pulse: left arrow pressed
-    output reg       range_next    // one clock pulse: right arrow pressed
+    output reg       range_next,   // one clock pulse: right arrow pressed
+    output reg [7:0] last_code     // the last good code (E0 and F0 included)
     );
 
     localparam TIMEOUT = CLK_FREQ / 1000;   // 1 ms in clocks
@@ -43,6 +49,7 @@ module keyboard #(
     initial sel_index  = 0;
     initial range_prev = 0;
     initial range_next = 0;
+    initial last_code  = 0;
 
     // Falling edge of the keyboard clock: was 1, now 0
     wire fall = clk_sync[2] & ~clk_sync[1];
@@ -64,6 +71,7 @@ module keyboard #(
             ext       <= 0;
             release_  <= 0;
             sel_index <= 0;
+            last_code <= 0;
         end
         else if (fall) begin
             quiet <= 0;
@@ -74,6 +82,7 @@ module keyboard #(
             else begin                                 // 11th bit: the code is done
                 count <= 0;
                 if (good) begin
+                    last_code <= code;
                     if (code == 8'hE0)
                         ext <= 1;
                     else if (code == 8'hF0)
@@ -84,8 +93,8 @@ module keyboard #(
                             if (!ext && code == 8'h16) sel_index <= 0;
                             if (!ext && code == 8'h1E) sel_index <= 1;
                             if (!ext && code == 8'h26) sel_index <= 2;
-                            if (ext && code == 8'h6B)  range_prev <= 1;
-                            if (ext && code == 8'h74)  range_next <= 1;
+                            if (code == 8'h6B) range_prev <= 1;   // with or without E0
+                            if (code == 8'h74) range_next <= 1;
                         end
                         ext      <= 0;
                         release_ <= 0;

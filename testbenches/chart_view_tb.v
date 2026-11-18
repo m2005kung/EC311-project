@@ -26,6 +26,7 @@ module chart_view_tb(
     wire [8:0] meta_first, meta_last;
     wire [14:0] meta_first_s, meta_last_s;
     wire [31:0] axis_hi, axis_lo;
+    wire has_data;
     wire [84:0] labels;
     wire label_secs;
     wire chart_on;
@@ -38,7 +39,7 @@ module chart_view_tb(
     chart_view view0(clk, rst, 2'd0, range, pixel_tick, x, y,
                      meta_has, meta_first, meta_last, meta_first_s, meta_last_s,
                      hist_addr, hist_data, sec_addr, sec_data,
-                     chart_on, chart_rgb, axis_hi, axis_lo, labels, label_secs);
+                     chart_on, chart_rgb, axis_hi, axis_lo, has_data, labels, label_secs);
 
     integer errors = 0;
     integer s;
@@ -87,10 +88,15 @@ module chart_view_tb(
     end
     endtask
 
-    // Draw one pixel, like the screen does: x and y, then pixel_tick 3 clocks later
+    // Draw one pixel, like the screen does: x and y, then pixel_tick 3 clocks later.
+    // The pixel to the left goes first, as in a real scan (the pen is 2 wide).
     task show_pixel(input [9:0] px, input [9:0] py);
     begin
-    @(negedge clk) x = px; y = py;
+    @(negedge clk) x = px - 1; y = py;
+    repeat (2) @(negedge clk);
+    pixel_tick = 1;
+    @(negedge clk) pixel_tick = 0;
+    x = px;
     repeat (2) @(negedge clk);
     pixel_tick = 1;
     @(negedge clk) pixel_tick = 0;
@@ -115,6 +121,10 @@ module chart_view_tb(
     check(chart_on, 1, "1D: minute 5 at $600.00 (row 424)");
     show_pixel(80 + 30, 224);
     check(chart_on, 1, "1D: minute 30 at $601.00 (row 224)");
+    check(chart_rgb, 12'h2C9, "1D: line is green (price went up)");
+    check(has_data, 1, "1D: has data");
+    show_pixel(80 + 31, 225);
+    check(chart_on, 1, "1D: line is 2 pixels thick");
     show_pixel(80 + 20, 324);
     check(chart_on, 1, "1D: step at minute 20");
     show_pixel(80 + 45, 224);

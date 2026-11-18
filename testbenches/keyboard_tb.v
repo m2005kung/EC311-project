@@ -10,7 +10,8 @@ module keyboard_tb(
     wire [1:0] sel_index;
     wire range_prev, range_next;
 
-    keyboard #(1_000_000) kb0(clk, rst, ps2_clk, ps2_data, sel_index, range_prev, range_next);
+    wire [7:0] last_code;
+    keyboard #(1_000_000) kb0(clk, rst, ps2_clk, ps2_data, sel_index, range_prev, range_next, last_code);
 
     // Count the arrow pulses
     integer n_prev = 0, n_next = 0;
@@ -123,9 +124,10 @@ module keyboard_tb(
     send_code(8'hE0); send_code(8'h6B);
     send_code(8'hE0); send_code(8'hF0); send_code(8'h6B);
     check(n_prev, 2, "left arrow twice");
-    // 10. 74 without E0 is keypad 6, not an arrow
+    // 10. 74 without E0 also steps (the board may drop the E0)
     send_code(8'h74); send_code(8'hF0); send_code(8'h74);
-    check(n_next, 1, "keypad 6 is not an arrow");
+    check(n_next, 2, "right arrow without E0");
+    check(last_code, 8'h74, "last code on the LEDs");
     check(sel_index, 2, "arrows don't change the index");
 
     // 11. Reset goes back to SPY

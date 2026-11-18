@@ -25,6 +25,8 @@
 //
 // chart_on is 1 when this pixel belongs to the chart; top then shows
 // chart_rgb instead of the screen behind it. Both change on pixel_tick.
+// The line is 2 pixels thick: green if the window ends at or above where
+// it starts, red if it ends lower.
 module chart_view #(
     parameter X0     = 80,     // left edge of the chart (pixels)
     parameter PLOT_W = 390,    // columns
@@ -55,6 +57,7 @@ module chart_view #(
     output reg [11:0] chart_rgb,
     output reg [31:0] axis_hi,        // cents at the top edge
     output reg [31:0] axis_lo,        // cents at the bottom edge
+    output reg        has_data,       // the window has at least one price
     output reg [84:0] labels,         // 5 times under the chart, left to right: {hh5, mm6, ss6} each
     output reg        label_secs      // 1 = show the labels as HH:MM:SS (the second views)
     );
@@ -65,16 +68,22 @@ module chart_view #(
     localparam [11:0] WHITE  = 12'hFFF;
     localparam [11:0] BORDER = 12'h666;
     localparam [11:0] GRID   = 12'h333;
+    localparam [11:0] UP     = 12'h2C9;    // green, as on the V11 screen
+    localparam [11:0] DOWN   = 12'hF67;    // red
 
     // Rows to draw for each column: {valid, low row, high row}
     reg [18:0] ytab [0:511];
     reg [18:0] ytab_q = 0;
+    reg [18:0] ytab_prev = 0;    // the column to the left, for the 2-pixel pen
+    integer yi;
+    initial for (yi = 0; yi < 512; yi = yi + 1) ytab[yi] = 0;
 
     initial begin
         chart_on   = 0;
         chart_rgb  = 0;
         axis_hi    = 0;
         axis_lo    = 0;
+        has_data   = 0;
         hist_addr  = 0;
         sec_addr   = 0;
         labels     = 0;
@@ -130,6 +139,8 @@ module chart_view #(
 
     reg [31:0] wmin = 0, wmax = 0;       // the window's low and high
     reg        any = 0;                  // the window has data
+    reg [31:0] wfirst = 0, wlast = 0;    // the window's first and last price
+    reg        up = 1;                   // line color: 1 green, 0 red
     reg [31:0] lo = 0, hi = 0, scale = 0;
 
     // This column's price, and the steps that turn it into a pixel row
@@ -227,6 +238,8 @@ module chart_view #(
                 P_MINMAX: begin
                     if (v_ok) begin
                         any <= 1;
+                        if (!any) wfirst <= v;
+                        wlast <= v;
                         if (v < wmin) wmin <= v;
                         if (v > wmax) wmax <= v;
                     end
@@ -346,6 +359,8 @@ module chart_view #(
                         scale   <= div_q;
                         axis_hi <= hi;
                         axis_lo <= lo;
+                        has_data <= any;
+                        up      <= (wlast >= wfirst);
                         prev_ok <= 0;
                         pstate  <= P_ADDR;
                     end
@@ -360,8 +375,11 @@ module chart_view #(
 
     // Read this column's rows (x is steady for 4 clocks)
     wire [9:0] col = x - X0;
-    always @(posedge clk)
+    always @(posedge clk) begin
         ytab_q <= ytab[col[8:0]];
+        if (pixel_tick)
+            ytab_prev <= (col == 0) ? 19'd0 : ytab_q;   // x moves on now
+    end
 
     wire in_plot  = (x >= X0) && (x < X0 + PLOT_W) && (y >= Y_TOP) && (y <= Y_BOT);
     wire on_edge  = (x == X0) || (x == X0 + PLOT_W - 1) || (y == Y_TOP) || (y == Y_BOT);
@@ -369,7 +387,10 @@ module chart_view #(
     wire on_hgrid = ((dy == 62) || (dy == 124) || (dy == 185)) && (x[2] == 0);
     wire on_vgrid = ((col == 60) || (col == 120) || (col == 180) || (col == 240) ||
                      (col == 300) || (col == 360)) && (y[2] == 0);
-    wire on_line  = ytab_q[18] && (y >= ytab_q[17:9]) && (y <= ytab_q[8:0]);
+    // 2 x 2 pen: this column or the one to the left, this row or the one above
+    wire on_cur   = ytab_q[18]    && (y >= ytab_q[17:9])    && (y <= ytab_q[8:0] + 1'b1);
+    wire on_prev  = ytab_prev[18] && (y >= ytab_prev[17:9]) && (y <= ytab_prev[8:0] + 1'b1);
+    wire on_line  = on_cur || on_prev;
 
     // Pick the color: the price line on top, then the border and the grid
     always @(posedge clk) begin
@@ -380,7 +401,7 @@ module chart_view #(
         else if (pixel_tick) begin
             chart_on <= in_plot && (on_line || (DRAW_GRID && (on_edge || on_hgrid || on_vgrid)));
             if (on_line)
-                chart_rgb <= WHITE;
+                chart_rgb <= up ? UP : DOWN;
             else if (on_edge)
                 chart_rgb <= BORDER;
             else

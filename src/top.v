@@ -203,8 +203,9 @@ module top #(
     // Whichever changed last wins, so the switches still work without a keyboard.
     wire [1:0] kb_sel;
     wire       key_range_prev, key_range_next;
+    wire [7:0] key_code;                 // last key code, shown on LED15-8
     keyboard #(CLK_FREQ) u_keyboard(clk, rst, ps2_clk, ps2_data, kb_sel,
-                                    key_range_prev, key_range_next);
+                                    key_range_prev, key_range_next, key_code);
 
     reg [1:0] sel_index = 0, kb_prev = 0, sw_prev = 0;
     always @(posedge clk) begin
@@ -314,7 +315,8 @@ module top #(
     // between the V11 grid lines at y 219 and 387
     wire        chart_on;
     wire [11:0] chart_rgb;
-    wire [31:0] axis_hi, axis_lo;     // not shown on the V11 screen
+    wire [31:0] axis_hi, axis_lo;     // price labels on the right of the chart
+    wire        axis_has;
     wire [84:0] chart_labels;         // the 5 times under the chart
     wire        label_secs;
 
@@ -339,6 +341,7 @@ module top #(
         .chart_rgb   (chart_rgb),
         .axis_hi     (axis_hi),
         .axis_lo     (axis_lo),
+        .has_data    (axis_has),
         .labels      (chart_labels),
         .label_secs  (label_secs)
     );
@@ -352,6 +355,17 @@ module top #(
         else if (price_update && update_index < 3)
             price_seen[update_index] <= 1'b1;
     end
+
+    // Change since the open, for "+2.41 (+0.40%)" on the screen
+    wire [2:0]  has_open, chg_down;
+    wire [71:0] chg_cents_flat;
+    wire [47:0] chg_bp_flat;
+
+    day_change u_day_change (
+        .clk(clk), .rst(rst), .market_state(market_state), .market_open(market_open),
+        .price_update(price_update), .update_index(update_index), .prices_flat(prices_flat),
+        .has_open(has_open), .down(chg_down), .cents_flat(chg_cents_flat), .bp_flat(chg_bp_flat)
+    );
 
     wire [11:0] v11_rgb;
     wire        v11_hs, v11_vs;
@@ -374,6 +388,9 @@ module top #(
         .holdings_flat(holdings_flat), .position_cents_flat(position_cents_flat),
         .order_dollars(order_dollars), .order_status(trade_status),
         .chart_labels(chart_labels), .label_secs(label_secs),
+        .axis_hi(axis_hi), .axis_lo(axis_lo), .axis_has(axis_has),
+        .has_open(has_open), .chg_down(chg_down),
+        .chg_cents_flat(chg_cents_flat), .chg_bp_flat(chg_bp_flat),
         .rgb(v11_rgb), .hs(v11_hs), .vs(v11_vs)
     );
 
@@ -411,6 +428,7 @@ module top #(
     // led[0]     market open
     // led[2:1]   market_state
     // led[4]     last packet had an error (stays on until the next good price)
+    // led[15:8]  last keyboard code, to check what the keyboard sends
     reg pkt_err_led = 1'b0;
     always @(posedge clk) begin
         if (rst)
@@ -425,6 +443,7 @@ module top #(
     assign led[2:1]   = market_state;
     assign led[3]     = 1'b0;
     assign led[4]     = pkt_err_led;
-    assign led[15:5]  = 11'b0;
+    assign led[7:5]   = 3'b0;
+    assign led[15:8]  = key_code;    // last keyboard code (right arrow: 74)
 
 endmodule

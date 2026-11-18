@@ -4,7 +4,9 @@
 // palette-indexed block ROM, preserving borders, typography, and spacing.
 // Clock, market status, prices, the account cards, the holdings table, and
 // the order line are drawn on top from live data. The price line itself is
-// drawn by chart_view in top (x 20-409, y 219-387, one column per minute).
+// drawn by chart_view in top (x 20-409, y 219-387). The price labels on the
+// right of the chart come from chart_view's scale, and the change since the
+// open (+2.41 (+0.40%)) comes from day_change.
 // ROM is 307200 bytes (~2.46 Mbits), intended for Nexys A7-100T block RAM.
 module v11_dashboard(
  input clk, input rst, input pixel_tick, input video_on,
@@ -31,6 +33,13 @@ module v11_dashboard(
  // the five times under the chart from chart_view: {hh5, mm6, ss6} each
  input [84:0] chart_labels,
  input label_secs,
+ // Price scale of the chart (cents at the top and bottom grid lines)
+ input [31:0] axis_hi, axis_lo,
+ input axis_has,
+ // Change since the open, from day_change
+ input [2:0] has_open, chg_down,
+ input [71:0] chg_cents_flat,
+ input [47:0] chg_bp_flat,
  output reg [11:0] rgb,
  output reg hs,vs
 );
@@ -146,8 +155,12 @@ endcase end endfunction
 
 
  wire inside_chart=(x>=20 && x<=451 && y>=216 && y<=395);
- wire grid=inside_chart && ((y==219 || y==261 || y==303 || y==345 || y==387) ||
-  (x==20 || x==117 || x==215 || x==312 || x==410));
+ // Faint dashed grid (as in the V11 design) and a solid base line, so the
+ // price line stands out
+ wire base=inside_chart && y==387;
+ wire grid=inside_chart && (base ||
+  ((y==219 || y==261 || y==303 || y==345) && x[2]==0) ||
+  ((x==117 || x==215 || x==312 || x==410) && y[2]==0));
 
  // The existing bin-to-BCD conversion is also used elsewhere in the project.
  wire [39:0] d0,d1,d2;
@@ -184,6 +197,23 @@ endcase end endfunction
  bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bs1(.bin(display1),.bcd(s1_d));
  bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bs2(.bin(display2),.bcd(s2_d));
  bin_to_bcd #(.BIN_W(16),.DIGITS(5)) bq(.bin({5'b0,order_dollars}),.bcd(q_d));
+
+ // Change since the open: percent for each index, dollars for the selected one
+ wire [19:0] p0_d,p1_d,p2_d;
+ wire [31:0] cd_d;
+ bin_to_bcd #(.BIN_W(16),.DIGITS(5)) bp0(.bin(chg_bp_flat[15:0]),.bcd(p0_d));
+ bin_to_bcd #(.BIN_W(16),.DIGITS(5)) bp1(.bin(chg_bp_flat[31:16]),.bcd(p1_d));
+ bin_to_bcd #(.BIN_W(16),.DIGITS(5)) bp2(.bin(chg_bp_flat[47:32]),.bcd(p2_d));
+ bin_to_bcd #(.BIN_W(24),.DIGITS(8)) bcs(.bin(chg_cents_flat[24*selected+:24]),.bcd(cd_d));
+ wire [19:0] psel_d=(selected==0)?p0_d:(selected==1)?p1_d:p2_d;
+
+ // Price labels on the right of the chart: one per grid line, top to bottom
+ // hi, 3/4, 1/2, 1/4, lo. ak picks the label from the pixel row.
+ wire [31:0] aq=(axis_hi-axis_lo)>>2;
+ wire [2:0] ak=(y<240)?0:(y<282)?1:(y<324)?2:(y<366)?3:4;
+ wire [31:0] aval=(ak==4)?axis_lo:axis_hi-aq*ak;
+ wire [27:0] ax_d;
+ bin_to_bcd #(.BIN_W(20),.DIGITS(7)) bax(.bin(aval[19:0]),.bcd(ax_d));
 
  // Money like "$12,345.67". pos counts from the right (0 = last cents digit).
  function [7:0] money_at;
@@ -270,6 +300,44 @@ endcase end endfunction
  begin txtch=(at<len)?txt[8*(len-1-at)+:8]:" ";end
  endfunction
 
+ // Digits above the two decimals (at least 1), for "+I.DD"
+ function [4:0] int_len;
+ input [31:0] b;
+ begin
+  if      (b[31:28]!=0) int_len=6;
+  else if (b[27:24]!=0) int_len=5;
+  else if (b[23:20]!=0) int_len=4;
+  else if (b[19:16]!=0) int_len=3;
+  else if (b[15:12]!=0) int_len=2;
+  else int_len=1;
+ end endfunction
+ // "+I.DD" (or "-I.DD"): character pos from the right, " " past the sign
+ function [7:0] signed_at;
+ input [31:0] b; input neg; input [4:0] pos;
+ reg [4:0] n;
+ begin
+  n=int_len(b);
+  if(pos==0) signed_at=digit(b[3:0]);
+  else if(pos==1) signed_at=digit(b[7:4]);
+  else if(pos==2) signed_at=".";
+  else if(pos<3+n) signed_at=digit(b[4*(pos-1)+:4]);
+  else if(pos==3+n) signed_at=neg?"-":"+";
+  else signed_at=" ";
+ end endfunction
+ // "+2.41 (+0.40%)": character pos from the right
+ function [7:0] chg_at;
+ input [31:0] db; input [31:0] pb; input neg; input [4:0] pos;
+ reg [4:0] lp;
+ begin
+  lp=int_len(pb)+4;
+  if(pos==0) chg_at=")";
+  else if(pos==1) chg_at="%";
+  else if(pos<2+lp) chg_at=signed_at(pb,neg,pos-2);
+  else if(pos==2+lp) chg_at="(";
+  else if(pos==3+lp) chg_at=" ";
+  else chg_at=signed_at(db,neg,pos-4-lp);
+ end endfunction
+
  // Text sprites. Each field is resolved from the pixel position.
  // Fonts: small 7x12, medium 11x19, large 15x27. ROM sprites have no CSS.
  reg text_area; reg [7:0] ch;
@@ -282,7 +350,12 @@ endcase end endfunction
  reg [39:0] bcd;
  wire [19:0] row_shares = (y<365)?s0_d[19:0]:(y<395)?s1_d[19:0]:s2_d[19:0];
  wire row_fraction = (y<365)?fraction0:(y<395)?fraction1:fraction2;
- reg [1:0] kind;              // 0 string or price, 1 account money, 2 holdings row, 3 quantity
+ reg [2:0] kind;              // 0 string or price, 1 account money, 2 holdings row, 3 quantity,
+                              // 4 index change "+0.40%", 5 selected change, 6 chart price label
+ // Which index a "+0.40%" field shows (from x), its digits and their length
+ wire [1:0] cidx=(x<150)?0:(x<364)?1:2;
+ wire [31:0] pc_d={12'b0,(cidx==0)?p0_d:(cidx==1)?p1_d:p2_d};
+ wire [4:0] pc_len=int_len(pc_d)+4;
  reg erase;                   // clear this field's box to ecol before drawing (hides the picture's text)
  reg [16:0] lab;              // one time label: {hh, mm, ss}
  reg [11:0] ecol;
@@ -317,9 +390,13 @@ endcase end endfunction
   else if(x>=18 && x<84 && y>=88 && y<107) begin tx=18;ty=88;cw=11;chh=19;fsize=1;nch=6;bcd=d0;text_area=1;erase=1;end
   else if(x>=231 && x<297 && y>=88 && y<107) begin tx=231;ty=88;cw=11;chh=19;fsize=1;nch=6;bcd=d1;text_area=1;erase=1;end
   else if(x>=433 && x<499 && y>=88 && y<107) begin tx=433;ty=88;cw=11;chh=19;fsize=1;nch=6;bcd=d2;text_area=1;erase=1;end
-  else if(x>=86 && x<150 && y>=94 && y<106) begin tx=86;ty=94;str=price_seen[0]?"LIVE":"+0.40%";nch=price_seen[0]?4:6;fg=GREEN;text_area=1;erase=1;end
-  else if(x>=299 && x<364 && y>=94 && y<106) begin tx=299;ty=94;str=price_seen[1]?"LIVE":"-0.24%";nch=price_seen[1]?4:6;fg=RED;text_area=1;erase=1;end
-  else if(x>=502 && x<566 && y>=94 && y<106) begin tx=502;ty=94;str=price_seen[2]?"LIVE":"+0.39%";nch=price_seen[2]?4:6;fg=GREEN;text_area=1;erase=1;end
+  // Change since the open next to each price: "+0.40%", or "--" before the open
+  else if(y>=94 && y<106 && ((x>=86 && x<150) || (x>=299 && x<364) || (x>=502 && x<566))) begin
+   ty=94;text_area=1;erase=1;
+   tx=(cidx==0)?86:(cidx==1)?299:502;
+   if(has_open[cidx]) begin kind=4;nch=9;fg=chg_down[cidx]?RED:GREEN;end
+   else begin str="--";nch=2;fg=MUTED;end
+  end
   else if(x>=18 && x<226 && y>=133 && y<152) begin
    tx=18;ty=133;cw=11;chh=19;fsize=1;
    case(selected) 0:str="SPY / S&P 500 ETF";1:str="QQQ / NASDAQ";default:str="DIA / DOW JONES";endcase
@@ -335,8 +412,17 @@ endcase end endfunction
     default:begin str="TODAY / 1 DAY";nch=13;end endcase text_area=1;erase=1;
   end
   else if(x>=348 && x<452 && y>=131 && y<150) begin tx=348;ty=131;cw=11;chh=19;fsize=1;nch=7;bcd=dsel;text_area=1;erase=1;end
-  else if(x>=370 && x<453 && y>=153 && y<165) begin
-   tx=370;ty=153;str=price_seen[selected]?"LIVE":"+0.40%";nch=price_seen[selected]?4:6;fg=GREEN;text_area=1;erase=1;
+  // Under the big price: "+2.41 (+0.40%)", right-aligned at x 453
+  else if(x>=341 && x<453 && y>=153 && y<165) begin
+   tx=341;ty=153;text_area=1;erase=1;
+   if(has_open[selected]) begin kind=5;nch=16;fg=chg_down[selected]?RED:GREEN;end
+   else begin tx=439;str="--";nch=2;fg=MUTED;end
+  end
+  // Price labels on the right of the chart, centered on the grid lines
+  else if(axis_has && x>=411 && x<453 && ((y>=213 && y<225) || (y>=255 && y<267) ||
+          (y>=297 && y<309) || (y>=339 && y<351) || (y>=381 && y<393))) begin
+   tx=411;ty=(y<240)?213:(y<282)?255:(y<324)?297:(y<366)?339:381;
+   kind=6;nch=6;fg=MUTED;text_area=1;erase=1;
   end
   // Chart's time axis
   // Toolbar: the six time-range tabs (the selected one is highlighted below)
@@ -428,6 +514,10 @@ endcase end endfunction
     else ch=" ";
    end
    else if(kind==3) ch=(indexchar==0)?"$":count_left(q_d,indexchar-1);
+   else if(kind==4)    // "+0.40%" from the left
+    ch=(indexchar<pc_len)?signed_at(pc_d,chg_down[cidx],pc_len-1-indexchar):(indexchar==pc_len)?"%":" ";
+   else if(kind==5) ch=chg_at(cd_d,{12'b0,psel_d},chg_down[selected],15-indexchar);
+   else if(kind==6) ch=(5-indexchar>=3+int_len({4'b0,ax_d}))?" ":signed_at({4'b0,ax_d},1'b0,5-indexchar);
    else if(str==0) ch=small_money(bcd,indexchar[3:0],(tx==348));
    else ch=txtch(str,nch,indexchar);
   end
@@ -499,7 +589,7 @@ endcase end endfunction
   border_active=keyboard_enabled && !modal && (x>=fx && x<fx+fw && y>=fy && y<fy+fh)
                &&(x==fx || x==fx+fw-1 || y==fy || y==fy+fh-1);
   if(inside_chart)
-   px=grid?12'h293:12'h111;          // the price line is added by chart_view
+   px=(grid && !erase)?(base?12'h445:12'h333):12'h111;   // the price line is added by chart_view
   if(text_area && glyph) px=fg;
   if(border_active) px=12'h9bc;
   // Modal: overlay content over a dimmed background. Physical controls are
