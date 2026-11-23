@@ -9,7 +9,6 @@ BUILD    = build
 SRC      = $(wildcard src/*.v)
 TBS      = $(basename $(notdir $(wildcard testbenches/*_tb.v)))
 PKG      = $(BUILD)/ec311-dashboard
-DAY      = 2025-06-12
 
 .PHONY: all test sim wave package clean check-tb $(TBS)
 
@@ -36,7 +35,8 @@ wave: sim
 	gtkwave $(BUILD)/$(TB).vcd
 
 # Zip in the Lab 3 layout, to load in Vivado on a lab computer.
-# Includes one day of price data from host/data/ (DAY=...).
+# Includes every day of price data in host/data/ and the Vivado scripts
+# (paths changed to DesignSources/ and SimSources/). Never host/.env.
 package: | $(BUILD)
 	rm -rf $(PKG) $(PKG).zip
 	mkdir -p $(PKG)/DesignSources $(PKG)/SimSources $(PKG)/constraints $(PKG)/host/data
@@ -45,8 +45,13 @@ package: | $(BUILD)
 	cp constraints/nexys_a7.xdc $(PKG)/constraints/
 	cp vivado/README.txt $(PKG)/README.txt
 	cp vivado/package.mk $(PKG)/Makefile
-	cp host/replay.py $(PKG)/host/
-	cp host/data/$(DAY).csv $(PKG)/host/data/
+	cp host/replay.py host/fetch_prices.py host/README.md host/.env.example $(PKG)/host/
+	cp host/data/*.csv $(PKG)/host/data/
+	mkdir -p $(PKG)/vivado
+	cp vivado/build_and_program.bat vivado/open_in_vivado.bat vivado/build.tcl vivado/program.tcl $(PKG)/vivado/
+	sed -e 's/\$$repo src /$$repo DesignSources /' -e 's/\$$repo testbenches /$$repo SimSources /' \
+	    vivado/create_project.tcl > $(PKG)/vivado/create_project.tcl
+	cp vivado/send_prices.bat $(PKG)/
 	cd $(BUILD) && zip -qr ec311-dashboard.zip ec311-dashboard
 	@echo "Made $(PKG).zip"
 

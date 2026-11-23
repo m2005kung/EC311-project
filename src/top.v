@@ -6,7 +6,7 @@
 // Keys 1 / 2 / 3 on a USB keyboard (USB HOST port) pick the index on the
 // chart: SPY / QQQ / DIA. SW1-0 also pick it (0 SPY, 1 QQQ, 2 or 3 DIA);
 // whichever changed last wins. Trading uses the same index.
-// Paper trading (Dylan): SW11-2 set the quantity (value + 1), raising SW15
+// Paper trading (Dylan): SW11-2 set the dollar amount (switch value + 1), raising SW15
 // buys and raising SW12 sells. The account starts with $10,000.00.
 // The VGA shows Rad's V11 screen with live data: clock, market status,
 // prices, the chart of the selected index, the account, and holdings.
@@ -188,23 +188,24 @@ module top #(
     );
 
     // Trading switches (Dylan): debounced. SW1-0 pick the stock, SW11-2 the
-    // quantity (value + 1), raising SW15 buys and raising SW12 sells.
+    // dollar amount (switch value + 1), raising SW15 buys and raising SW12 sells.
     wire        buy, sell;
     wire [1:0]  sw_sel;                  // SW1-0: 0 SPY, 1 QQQ, 2 or 3 DIA
-    wire [10:0] trade_quantity;
+    wire [10:0] order_dollars;
 
     trade_controls #(.STABLE_CYCLES((CLK_FREQ < 50) ? 1 : CLK_FREQ / 50))
         u_trade_controls (
         .clk(clk), .rst(rst), .sw(sw), .buy(buy), .sell(sell),
-        .stock(sw_sel), .quantity(trade_quantity)
+        .stock(sw_sel), .order_dollars(order_dollars)
     );
 
     // Pick the index for the chart and for trading: keys 1 / 2 / 3, or SW1-0.
     // Whichever changed last wins, so the switches still work without a keyboard.
     wire [1:0] kb_sel;
     wire       key_range_prev, key_range_next;
+    wire [7:0] key_code;                 // last key code, shown on LED15-8
     keyboard #(CLK_FREQ) u_keyboard(clk, rst, ps2_clk, ps2_data, kb_sel,
-                                    key_range_prev, key_range_next);
+                                    key_range_prev, key_range_next, key_code);
 
     reg [1:0] sel_index = 0, kb_prev = 0, sw_prev = 0;
     always @(posedge clk) begin
@@ -229,15 +230,16 @@ module top #(
 
     // Paper trading account (Dylan): trades the index on the chart
     wire [63:0] cash_cents;
-    wire [95:0] holdings_flat;
+    wire [191:0] holdings_flat;
+    wire [191:0] position_cents_flat;
     wire [65:0] total_cents;
     wire [2:0]  trade_status;
 
     portfolio #(.INITIAL_CASH_CENTS(INITIAL_CASH_CENTS)) u_portfolio (
         .clk(clk), .rst(rst), .market_open(market_open),
-        .buy(buy), .sell(sell), .stock(sel_index), .quantity(trade_quantity),
+        .buy(buy), .sell(sell), .stock(sel_index), .order_dollars(order_dollars),
         .prices_flat(prices_flat), .quote_valid(quote_valid),
-        .cash_cents(cash_cents), .holdings_flat(holdings_flat),
+        .cash_cents(cash_cents), .holdings_flat(holdings_flat), .position_cents_flat(position_cents_flat),
         .total_cents(total_cents), .status(trade_status)
     );
 
@@ -313,7 +315,8 @@ module top #(
     // between the V11 grid lines at y 219 and 387
     wire        chart_on;
     wire [11:0] chart_rgb;
-    wire [31:0] axis_hi, axis_lo;     // not shown on the V11 screen
+    wire [31:0] axis_hi, axis_lo;     // price labels on the right of the chart
+    wire        axis_has;
     wire [84:0] chart_labels;         // the 5 times under the chart
     wire        label_secs;
 
@@ -338,6 +341,7 @@ module top #(
         .chart_rgb   (chart_rgb),
         .axis_hi     (axis_hi),
         .axis_lo     (axis_lo),
+        .has_data    (axis_has),
         .labels      (chart_labels),
         .label_secs  (label_secs)
     );
@@ -351,6 +355,17 @@ module top #(
         else if (price_update && update_index < 3)
             price_seen[update_index] <= 1'b1;
     end
+
+    // Change since the open, for "+2.41 (+0.40%)" on the screen
+    wire [2:0]  has_open, chg_down;
+    wire [71:0] chg_cents_flat;
+    wire [47:0] chg_bp_flat;
+
+    day_change u_day_change (
+        .clk(clk), .rst(rst), .market_state(market_state), .market_open(market_open),
+        .price_update(price_update), .update_index(update_index), .prices_flat(prices_flat),
+        .has_open(has_open), .down(chg_down), .cents_flat(chg_cents_flat), .bp_flat(chg_bp_flat)
+    );
 
     wire [11:0] v11_rgb;
     wire        v11_hs, v11_vs;
@@ -370,9 +385,12 @@ module top #(
         .modal(1'b0), .sell_mode(1'b0),
         .dollars_mode(1'b0), .quantity(16'd0),
         .cash(cash_cents[31:0]), .total(total_cents[31:0]),
-        .holdings_flat(holdings_flat),
-        .order_qty(trade_quantity), .order_status(trade_status),
+        .holdings_flat(holdings_flat), .position_cents_flat(position_cents_flat),
+        .order_dollars(order_dollars), .order_status(trade_status),
         .chart_labels(chart_labels), .label_secs(label_secs),
+        .axis_hi(axis_hi), .axis_lo(axis_lo), .axis_has(axis_has),
+        .has_open(has_open), .chg_down(chg_down),
+        .chg_cents_flat(chg_cents_flat), .chg_bp_flat(chg_bp_flat),
         .rgb(v11_rgb), .hs(v11_hs), .vs(v11_vs)
     );
 
@@ -410,6 +428,7 @@ module top #(
     // led[0]     market open
     // led[2:1]   market_state
     // led[4]     last packet had an error (stays on until the next good price)
+    // led[15:8]  last keyboard code, to check what the keyboard sends
     reg pkt_err_led = 1'b0;
     always @(posedge clk) begin
         if (rst)
@@ -424,6 +443,7 @@ module top #(
     assign led[2:1]   = market_state;
     assign led[3]     = 1'b0;
     assign led[4]     = pkt_err_led;
-    assign led[15:5]  = 11'b0;
+    assign led[7:5]   = 3'b0;
+    assign led[15:8]  = key_code;    // last keyboard code (right arrow: 74)
 
 endmodule

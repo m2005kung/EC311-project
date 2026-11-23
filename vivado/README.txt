@@ -32,6 +32,7 @@ Submission Contents
     keyboard.v                USB keyboard: keys 1 2 3 pick the chart
     trade_controls.v          Debounced trading switches (Dylan)
     portfolio.v               Paper-trading account (Dylan)
+    day_change.v              Change of each index since the open
     v11_dashboard.v           The screen (Rad's V11 design, live data)
     v11_*.mem                 V11 picture and font ROMs (Rad)
     vga_sync.v                640x480 60 Hz VGA timing
@@ -44,8 +45,21 @@ Submission Contents
   constraints/
     nexys_a7.xdc              Pin assignments and timing for top.v
 
+  send_prices.bat             Double-click: sends the prices to the board
+
+  vivado/
+    open_in_vivado.bat        Double-click: makes the project and opens it
+    build_and_program.bat     Double-click: builds the bitstream and programs
+                              the board (5 to 10 minutes)
+    create_project.tcl        Makes the Vivado project (used by the .bat files)
+    build.tcl                 Makes the project and the bitstream
+    program.tcl               Loads build/top.bit onto the board
+
   host/
     replay.py                 Sends a day of prices to the board
+    fetch_prices.py           Downloads more days from Alpaca (needs API keys)
+    README.md                 How to get Alpaca keys and use fetch_prices.py
+    .env.example              Copy to .env and fill in your Alpaca keys
     data/2025-06-12.csv       One trading day, one price per second
 
 
@@ -61,6 +75,8 @@ Module Hierarchy
   |-- trade_controls  (u_trade_controls)
   |-- keyboard        (u_keyboard)
   |-- portfolio       (u_portfolio)
+  |-- day_change      (u_day_change)
+  |   `-- udiv        (u_div)
   |-- v11_dashboard   (u_v11_dashboard)
   |   `-- bin_to_bcd  (price digits)
   |-- vga_sync        (u_vga_sync)
@@ -77,9 +93,9 @@ Inputs
   BTNC       Next chart time range
   Keyboard   Keys 1 / 2 / 3 pick the index (SPY / QQQ / DIA); left / right
              arrows step the chart time range (1m 5m 30m 1h 5h 1D). Plain wired
-             USB keyboard in the USB HOST port.
+             USB keyboard in the USB HOST port. Keypad 4 / 6 also step it.
   SW1-0      Also pick the chart: 0 SPY, 1 QQQ, 2 or 3 DIA (last change wins)
-  SW11-2     Order quantity minus 1 (all off = 1 share)
+  SW11-2     Order dollars minus 1 (all off = $1)
   SW15       Raise to buy the index on the chart
   SW12       Raise to sell it
   SW13       Demo mode: the clock runs 60 times faster
@@ -87,12 +103,15 @@ Inputs
 
 Outputs
 -------
-  VGA        Title, New York time, market status, countdown, the three
-             prices, and a chart of the selected index
+  VGA        Rad's V11 screen: New York time, market status, countdown,
+             the three prices and their change since the open, a chart of
+             the selected index with price labels, the account, holdings
   7-seg      HH.MM.SS (or the countdown when SW14 is on)
   LED0       Market open
   LED2-1     Market state (0 closed, 1 opens soon, 2 open, 3 closing)
   LED4       Last packet had an error
+  LED15-8    Last keyboard code (right arrow 74, left 6B, key 1 16).
+             If a key does nothing, this shows what the board got.
 
 Market States
 -------------
@@ -105,7 +124,18 @@ Market States
 
 How to Use
 ----------
-  Load it in Vivado (Windows lab computer):
+  Quick way (Windows, Vivado installed):
+  a. Unzip this folder somewhere with no spaces in the path,
+     for example C:\ec311-dashboard.
+  b. Plug the board into PROG/UART and turn it on.
+  c. Double-click vivado\build_and_program.bat. It builds the
+     bitstream and programs the board (5 to 10 minutes).
+     Or double-click vivado\open_in_vivado.bat to open the project
+     and click Generate Bitstream yourself.
+  d. Double-click send_prices.bat. Type the board's COM port when it
+     asks. Then go to step 9 below.
+
+  Load it in Vivado by hand:
   1. Create Project > RTL Project. Part: xc7a100tcsg324-1
      (Nexys A7-100T).
   2. Add Sources > design sources: every file in DesignSources/,
@@ -134,6 +164,13 @@ How to Use
      to about SPY $600.06, QQQ $530.90, DIA $428.18, then change about
      every second. LED4 stays off. Ctrl+C stops it.
      --speed 10 plays 10 seconds of data each second.
+     If the COM port is busy, close the Vivado Hardware Manager.
+
+  More trading days (optional):
+  10. Get free Alpaca paper-trading keys (host\README.md, step 1).
+      Copy host\.env.example to host\.env and paste the keys in.
+  11. py host\fetch_prices.py 2025-06-13
+      This makes host\data\2025-06-13.csv. Replay it like step 8.
 
 Design Notes
 ------------

@@ -116,3 +116,5 @@ set_false_path -from [get_cells -hier -filter {NAME =~ *u_price_store/price_reg*
 set_false_path -from [get_cells -hier -filter {NAME =~ *u_clock/*_reg*}] -to [get_cells -hier -filter {NAME =~ *u_v11_dashboard/*}]
 set_false_path -from [get_cells -hier -filter {NAME =~ *u_portfolio/*}] -to [get_cells -hier -filter {NAME =~ *u_v11_dashboard/*}]
 set_false_path -from [get_cells -hier -filter {NAME =~ *u_trade_controls/*}] -to [get_cells -hier -filter {NAME =~ *u_v11_dashboard/*}]
+set_false_path -from [get_cells -hier -filter {NAME =~ *u_day_change/*}] -to [get_cells -hier -filter {NAME =~ *u_v11_dashboard/*}]
+set_false_path -from [get_cells -hier -filter {NAME =~ *u_chart_view/axis_* || NAME =~ *u_chart_view/has_data*}] -to [get_cells -hier -filter {NAME =~ *u_v11_dashboard/*}]

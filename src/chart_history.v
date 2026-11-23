@@ -70,6 +70,10 @@ module chart_history(
         for (i = 0; i < 3; i = i + 1) begin
             has[i] = 0; first_m[i] = 0; last_m[i] = 0; first_s[i] = 0; last_s[i] = 0;
         end
+        // Tag F never matches (the day has at most 23400 s, tag 11), so a
+        // second with no price is skipped, not drawn as $0
+        for (i = 0; i < 8192; i = i + 1)
+            sec_mem[i] = {4'hF, 32'd0};
     end
 
     // Store each new price as the close of its minute and of its second

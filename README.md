@@ -35,18 +35,19 @@ CPU RESET and power cycling restore that balance and clear all positions.
 | Switches | Action |
 |---|---|
 | Keys 1 / 2 / 3, or SW1–0 | Select SPY, QQQ, or DIA for both the order and the chart (USB keyboard, or switches 00 / 01 / 10 or 11; whichever changed last wins) |
-| SW11–2 | Set quantity minus one. All off gives 1 share, all on gives 1,024 shares |
+| SW11–2 | Set the whole-dollar order amount minus one. All off gives $1, all on gives $1,024 |
 | SW15 | Raise to buy |
 | ← / → keys, or BTNC | Chart time range: 1m, 5m, 30m, 1h, 5h, 1D (starts on 1D; BTNC steps right) |
 | SW12 | Raise to sell |
 | SW13 | Demo clock |
 | SW14 | Seven-segment countdown display |
 
-Set stock and quantity first and allow about 20 ms for each switch setting
+Set the stock and dollar amount first and allow about 20 ms for each switch setting
 to settle. Lower the action switch before raising it again. Holding it high
 submits one order, and raising both action switches together rejects the order.
 
-Orders fill in whole shares at the latest stored price. The market must be open
+Orders fill for the selected dollar amount using fractional shares at the latest stored price.
+For a $300 order, set SW11–2 to binary `0100101011` (299). The market must be open
 and a nonzero UART quote must have been stored for the selected stock since reset.
 A zero quote invalidates the previous quote, and the host is responsible for
 quote freshness. Prices stay frozen while the market is closed. An order accepted
@@ -55,7 +56,7 @@ on the same edge as a quote update uses the previously stored quote.
 The board rejects the entire order if a buy exceeds available cash or a sell
 exceeds shares owned in the selected stock. Buying Power is available cash.
 Total Value adds cash and the current market value of all holdings. The screen
-also shows shares held, order quantity, and the last order result. This is
+also shows shares held, order dollar amount, and the last order result. This is
 paper trading with no brokerage connection, fees, margin, or persistent storage.
 
 Run `make test` with Icarus Verilog to simulate the design. Vivado synthesis,
@@ -129,7 +130,7 @@ Block diagram, packet format, and board controls: [docs/architecture.md](docs/ar
 | `chart_view` | Draws the price line of the selected index for the chosen time range, scaled to that window |
 | `udiv` | Divider (chart scale) |
 | `keyboard` | USB keyboard: keys 1 / 2 / 3 pick the index, ← / → the time range |
-| `trade_controls` | Debounced trading switches: stock, quantity, buy and sell |
+| `trade_controls` | Debounced trading switches: stock, dollar amount, buy and sell |
 | `portfolio` | Paper-trading account: cash, shares, total value, order checks |
 | `v11_dashboard` | The screen (Rad's V11 design): picture background, large fonts, live clock, prices, account, and holdings |
 | `bin_to_bcd` | Binary to decimal digits for the displays |

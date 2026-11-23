@@ -5,17 +5,17 @@ module portfolio_tb;
     always #5 clk = ~clk;
     reg rst = 1, market_open = 1, buy = 0, sell = 0;
     reg [1:0] stock = 0;
-    reg [10:0] quantity = 0;
-    reg [95:0] prices = {32'd100, 32'd200, 32'd500000};
+    reg [10:0] order_dollars = 0;
+    reg [95:0] prices = {32'd100, 32'd200, 32'd600000};
     reg [2:0] valid = 3'b111;
     wire [63:0] cash;
-    wire [95:0] holdings;
+    wire [191:0] holdings, position_values;
     wire [65:0] total;
     wire [2:0] status;
     integer errors = 0;
 
-    portfolio dut (clk, rst, market_open, buy, sell, stock, quantity,
-                   prices, valid, cash, holdings, total, status);
+    portfolio dut (clk, rst, market_open, buy, sell, stock, order_dollars,
+                   prices, valid, cash, holdings, position_values, total, status);
 
     task check(input condition, input [383:0] label);
         if (condition !== 1'b1) begin
@@ -25,16 +25,17 @@ module portfolio_tb;
     endtask
 
     task order(input do_buy, do_sell, input [1:0] symbol,
-               input [10:0] count, input [2:0] expected_status);
+               input [10:0] dollars, input [2:0] expected_status);
         begin
             buy = do_buy;
             sell = do_sell;
             stock = symbol;
-            quantity = count;
+            order_dollars = dollars;
             @(negedge clk);
-            check(status == expected_status, "order status");
             buy = 0;
             sell = 0;
+            repeat (51) @(negedge clk);
+            check(status == expected_status, "order status");
         end
     endtask
 
@@ -42,23 +43,26 @@ module portfolio_tb;
         @(negedge clk);
         rst = 0;
         check(cash == 1000000 && holdings == 0 && status == 0, "starting account");
-        order(1, 0, 0, 2, 1);
-        check(cash == 0 && holdings == 2, "exact cash buy");
-        order(1, 0, 0, 1, 3);
+        order(1, 0, 0, 300, 1);
+        check(cash == 970000 && holdings == 214748365, "$300 fractional buy");
         order(0, 1, 1, 1, 4);
-        order(0, 1, 0, 3, 4);
-        check(cash == 0 && holdings == 2, "rejections leave account intact");
-        prices[31:0] = 600000;
-        #1 check(total == 1200000 && cash == 0, "mark to market");
-        order(0, 1, 0, 1, 1);
-        check(cash == 600000 && holdings == 1, "partial sale uses latest price");
+        order(0, 1, 0, 301, 4);
+        check(cash == 970000 && holdings == 214748365, "rejections leave account intact");
+        prices[31:0] = 650000;
+        #1 check(total == 1002500 && position_values[63:0] == 32500, "mark to market");
+        order(0, 1, 0, 300, 1);
+        check(cash == 1000000 && position_values[63:0] == 2500, "partial sale uses latest price");
         order(1, 0, 1, 3, 1);
         order(1, 0, 2, 4, 1);
-        check(holdings == {32'd4, 32'd3, 32'd1}, "independent positions");
-        order(0, 1, 0, 1, 1);
+        check(position_values == {64'd400, 64'd300, 64'd2500}, "independent positions");
+        order(0, 1, 0, 25, 1);
         order(0, 1, 1, 3, 1);
         order(0, 1, 2, 4, 1);
-        check(holdings == 0 && cash == 1200000, "liquidation");
+        check(holdings == 0 && cash == 1002500, "liquidation");
+        dut.cash_cents = 30000;
+        order(1, 0, 0, 301, 3);
+        order(1, 0, 0, 300, 1);
+        check(cash == 0 && position_values[63:0] == 30000, "exact cash buy");
         market_open = 0;
         order(1, 0, 0, 1, 2);
         market_open = 1;
@@ -72,13 +76,13 @@ module portfolio_tb;
         order(1, 0, 0, 0, 5);
 
         // Seed boundary states to exercise overflow without millions of orders.
-        dut.shares[0] = 32'hffffffff;
+        dut.shares[0] = 64'hffffffffffffffff;
         prices[31:0] = 32'hffffffff;
         dut.cash_cents = 64'hffffffffffffffff;
-        #1 check(total == 66'h1fffffffe00000000, "total exceeds 64 bits");
+        #1 check(total == 66'h1fffffffefffffffe, "total exceeds 64 bits");
         order(1, 0, 0, 1, 5);
         order(0, 1, 0, 1, 5);
-        check(cash == 64'hffffffffffffffff && holdings[31:0] == 32'hffffffff,
+        check(cash == 64'hffffffffffffffff && holdings[63:0] == 64'hffffffffffffffff,
               "overflow leaves account intact");
         rst = 1;
         @(negedge clk);
