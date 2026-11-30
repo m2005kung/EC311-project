@@ -16,7 +16,7 @@ module market_status(
     output reg [5:0] cd_ss
     );
 
-    // market_state values (screen_layout and top use the same numbers)
+    // market_state values (v11_dashboard and top use the same numbers)
     localparam CLOSED     = 2'd0;
     localparam OPENS_SOON = 2'd1;   // less than one hour before the open
     localparam OPEN       = 2'd2;

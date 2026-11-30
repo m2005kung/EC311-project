@@ -333,7 +333,7 @@ module top #(
     wire [84:0] chart_labels;         // the 5 times under the chart
     wire        label_secs;
 
-    chart_view #(.X0(20), .PLOT_W(390), .Y_TOP(219), .Y_BOT(387), .DRAW_GRID(0)) u_chart_view (
+    chart_view #(.X0(20), .PLOT_W(390), .Y_TOP(219), .Y_BOT(387)) u_chart_view (
         .clk         (clk),
         .rst         (rst),
         .sel_index   (sel_index),
@@ -359,16 +359,6 @@ module top #(
         .label_secs  (label_secs)
     );
 
-    // Rad's V11 screen, with live data. Its toolbar, focus outline, and
-    // trade pop-up are not used (there is no terminal keyboard).
-    reg [2:0] price_seen = 3'b000;      // a price has come in for each index
-    always @(posedge clk) begin
-        if (rst)
-            price_seen <= 3'b000;
-        else if (price_update && update_index < 3)
-            price_seen[update_index] <= 1'b1;
-    end
-
     // Change since the open, for "+2.41 (+0.40%)" on the screen
     wire [2:0]  has_open, chg_down;
     wire [71:0] chg_cents_flat;
@@ -383,6 +373,7 @@ module top #(
     wire [11:0] v11_rgb;
     wire        v11_hs, v11_vs;
 
+    // Rad's V11 screen, with live data
     v11_dashboard u_v11_dashboard (
         .clk(clk), .rst(rst), .pixel_tick(pixel_tick),
         .video_on(video_on), .x(px_x), .y(px_y),
@@ -390,13 +381,9 @@ module top #(
         .hh(hh), .mm(mm), .ss(ss),
         .market_state(market_state),
         .cd_hh(cd_hh), .cd_mm(cd_mm), .cd_ss(cd_ss),
-        .prices_flat(prices_flat), .price_seen(price_seen),
+        .prices_flat(prices_flat),
         .selected(sel_index),
         .range_sel(chart_range),        // 0 1m ... 5 1D
-        .line_mode(1'b1),               // line chart
-        .focus(4'd0), .keyboard_enabled(1'b0),
-        .modal(1'b0), .sell_mode(1'b0),
-        .dollars_mode(1'b0), .quantity(16'd0),
         .cash(cash_cents[31:0]), .total(total_cents[31:0]),
         .holdings_flat(holdings_flat), .position_cents_flat(position_cents_flat),
         .order_dollars(shown_dollars), .order_status(trade_status),

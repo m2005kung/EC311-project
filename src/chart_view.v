@@ -31,8 +31,7 @@ module chart_view #(
     parameter X0     = 80,     // left edge of the chart (pixels)
     parameter PLOT_W = 390,    // columns
     parameter Y_TOP  = 200,    // top edge
-    parameter Y_BOT  = 447,    // bottom edge
-    parameter DRAW_GRID = 1    // 0 = only the price line (the V11 screen has its own grid)
+    parameter Y_BOT  = 447     // bottom edge
     )(
     input             clk,
     input             rst,
@@ -65,9 +64,6 @@ module chart_view #(
     localparam PLOT_H    = Y_BOT - Y_TOP;
     localparam MIN_RANGE = 10;              // at least 10 cents tall
 
-    localparam [11:0] WHITE  = 12'hFFF;
-    localparam [11:0] BORDER = 12'h666;
-    localparam [11:0] GRID   = 12'h333;
     localparam [11:0] UP     = 12'h2C9;    // green, as on the V11 screen
     localparam [11:0] DOWN   = 12'hF67;    // red
 
@@ -382,30 +378,20 @@ module chart_view #(
     end
 
     wire in_plot  = (x >= X0) && (x < X0 + PLOT_W) && (y >= Y_TOP) && (y <= Y_BOT);
-    wire on_edge  = (x == X0) || (x == X0 + PLOT_W - 1) || (y == Y_TOP) || (y == Y_BOT);
-    wire [9:0] dy = y - Y_TOP;
-    wire on_hgrid = ((dy == 62) || (dy == 124) || (dy == 185)) && (x[2] == 0);
-    wire on_vgrid = ((col == 60) || (col == 120) || (col == 180) || (col == 240) ||
-                     (col == 300) || (col == 360)) && (y[2] == 0);
     // 2 x 2 pen: this column or the one to the left, this row or the one above
     wire on_cur   = ytab_q[18]    && (y >= ytab_q[17:9])    && (y <= ytab_q[8:0] + 1'b1);
     wire on_prev  = ytab_prev[18] && (y >= ytab_prev[17:9]) && (y <= ytab_prev[8:0] + 1'b1);
     wire on_line  = on_cur || on_prev;
 
-    // Pick the color: the price line on top, then the border and the grid
+    // Pick the color: only the price line (the V11 screen has the grid)
     always @(posedge clk) begin
         if (rst) begin
             chart_on  <= 0;
             chart_rgb <= 0;
         end
         else if (pixel_tick) begin
-            chart_on <= in_plot && (on_line || (DRAW_GRID && (on_edge || on_hgrid || on_vgrid)));
-            if (on_line)
-                chart_rgb <= up ? UP : DOWN;
-            else if (on_edge)
-                chart_rgb <= BORDER;
-            else
-                chart_rgb <= GRID;
+            chart_on <= in_plot && on_line;
+            chart_rgb <= up ? UP : DOWN;
         end
     end
 

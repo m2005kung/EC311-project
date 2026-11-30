@@ -38,7 +38,7 @@ How the Verilog modules connect. This version has the New York clock, the UART p
 | `price_store` | `src/price_store.v` | sequential | Latest price of each index; frozen while closed |
 | `chart_history` | `src/chart_history.v` | sequential | Block RAM: each minute's close for the day, and each second's price for the last 2048 seconds (a ring with tags), for each index |
 | `chart_view` | `src/chart_view.v` | sequential | Draws the price line for the chosen time range in the V11 chart area, scaled to that window; makes the five time labels |
-| `udiv` | `src/udiv.v` | sequential | Divider, 32 clocks (chart scale) |
+| `udiv` | `src/udiv.v` | sequential | Divider, one bit each clock (chart scale, orders, percent change) |
 | `keyboard` | `src/keyboard.v` | sequential | USB keyboard (as PS/2): keys 1 / 2 / 3 pick the index, ← / → step the time range |
 | `trade_controls` | `src/trade_controls.v` | sequential | Debounces the switches (20 ms); quantity, one buy or sell pulse per raise |
 | `order_entry` | `src/order_entry.v` | sequential | Typed orders: B or S, dollar amount, Enter; switch orders pass through it |

@@ -15,14 +15,8 @@ module v11_dashboard(
  input [1:0] market_state, input [6:0] cd_hh,
  input [5:0] cd_mm,cd_ss,
  input [95:0] prices_flat,
- input [2:0] price_seen,
  input [1:0] selected,
  input [2:0] range_sel,
- input line_mode,
- input [3:0] focus,
- input keyboard_enabled,
- input modal,sell_mode,dollars_mode,
- input [15:0] quantity,
  // Live account from portfolio (cents), shares, and the last order
  input [31:0] cash,
  input [31:0] total,
@@ -45,8 +39,7 @@ module v11_dashboard(
  output reg hs,vs
 );
  localparam [11:0] BG=12'h111, WHITE=12'hfef, MUTED=12'h9aa,
-  GREEN=12'h2c9, RED=12'hf67, BORDER=12'h445, BLUE=12'h364,
-  SELECT_BG=12'h343, PANEL=12'h1b2;
+  GREEN=12'h2c9, RED=12'hf67;
  reg [7:0] fb [0:307199];
  reg [7:0] fb_q;
  initial $readmemh("v11_frame.mem",fb);
@@ -362,8 +355,6 @@ endcase end endfunction
  reg [11:0] ecol;
  reg [5:0] indexchar;
  reg [9:0] offx,offy;
- integer control_idx;
- reg [9:0] sel_x,sel_y,sel_w,sel_h;
  always @(*) begin
   text_area=0;ch=" ";fg=WHITE;tx=0;ty=0;nch=0;cw=7;chh=12;fsize=0;str=0;
   bcd=d0;indexchar=0;offx=0;offy=0;kind=0;erase=0;ecol=BG;lab=0;
@@ -482,17 +473,6 @@ endcase end endfunction
    case(selected) 0:str="INDEX SPY  UART LIVE  ";1:str="INDEX QQQ  UART LIVE  ";
     default:str="INDEX DIA  UART LIVE  "; endcase
   end
-  // Modal text
-  if(modal && x>=194 && x<455 && y>=129 && y<355) begin
-   text_area=0;ch=" ";fg=WHITE;fsize=0;cw=7;chh=12;str=0;nch=0;
-   if(y>=149 && y<168) begin tx=205;ty=149;cw=11;chh=19;fsize=1;str=sell_mode?"Sell Order":"Buy Order";nch=sell_mode?10:9;text_area=1;end
-   else if(y>=182 && y<194 && x>=207 && x<299) begin tx=207;ty=182;str="Shares";nch=6;text_area=1;end
-   else if(y>=182 && y<194 && x>=318) begin tx=318;ty=182;str="Dollars";nch=7;text_area=1;end
-   else if(y>=224 && y<243) begin tx=219;ty=224;cw=11;chh=19;fsize=1;
-    str={digit(quantity/1000%10),digit(quantity/100%10),digit(quantity/10%10),digit(quantity%10)};nch=4;text_area=1;end
-   else if(y>=296 && y<308) begin tx=253;ty=296;str="Confirm";nch=7;text_area=1;end
-   else if(y>=333 && y<345) begin tx=230;ty=333;str="Demo only - no trade";nch=20;fg=MUTED;text_area=1;end
-  end
   // Dynamic price digits override text when bcd assigned; if literal str is
   // zero this is the price field (other fields have a non-zero string).
   if(text_area) begin
@@ -549,20 +529,8 @@ endcase end endfunction
 
  // Widget backgrounds and selection highlights.
  reg [11:0] px;
- reg border_active,fill_active;
- reg [9:0] fx,fy,fw,fh;
  always @(*) begin
   px=palette_rgb(fb_q);
-  border_active=0;fill_active=0;fx=0;fy=0;fw=0;fh=0;
-  // Selected toolbar tabs: backgrounds are reconstructed at run time.
-  if(range_sel==0) begin fx=20;fy=180;fw=22;fh=21;end
-  else if(range_sel==1) begin fx=44;fy=180;fw=31;fh=21;end
-  else if(range_sel==2) begin fx=76;fy=180;fw=25;fh=21;end
-  else if(range_sel==3) begin fx=103;fy=180;fw=25;fh=21;end
-  else begin fx=128;fy=180;fw=18;fh=21;end
-  if(x>=fx && x<fx+fw && y>=fy && y<fy+fh) fill_active=1;
-  if((line_mode && x>=154 && x<190 && y>=180 && y<201) ||
-     (!line_mode && x>=190 && x<233 && y>=180 && y<201)) fill_active=1;
   // Blank areas: the toolbar (it does nothing), the picture's "Closes in",
   // and the picture's footer. Then each live field clears its own box.
   if((x>=16 && x<252 && y>=176 && y<206) || (x>=495 && x<632 && y>=32 && y<54) ||
@@ -576,44 +544,9 @@ endcase end endfunction
   if(y==60 && ((selected==0 && x>=18 && x<207) ||
                (selected==1 && x>=219 && x<408) ||
                (selected==2 && x>=421 && x<622))) px=WHITE;
-  // The trading/chart controls are image-backed and gain a subtle focus outline.
-  case(focus)
-   0:begin fx=18;fy=61;fw=200;fh=58;end
-   1:begin fx=218;fy=61;fw=202;fh=58;end
-   2:begin fx=420;fy=61;fw=202;fh=58;end
-   3:begin fx=20;fy=180;fw=22;fh=21;end
-   4:begin fx=44;fy=180;fw=31;fh=21;end
-   5:begin fx=76;fy=180;fw=25;fh=21;end
-   6:begin fx=103;fy=180;fw=25;fh=21;end
-   7:begin fx=128;fy=180;fw=18;fh=21;end
-   8:begin fx=154;fy=180;fw=36;fh=21;end
-   9:begin fx=190;fy=180;fw=43;fh=21;end
-   10:begin fx=18;fy=423;fw=53;fh=21;end
-   default:begin fx=79;fy=423;fw=53;fh=21;end
-  endcase
-  border_active=keyboard_enabled && !modal && (x>=fx && x<fx+fw && y>=fy && y<fy+fh)
-               &&(x==fx || x==fx+fw-1 || y==fy || y==fy+fh-1);
   if(inside_chart)
    px=(grid && !erase)?(base?12'h445:12'h333):12'h111;   // the price line is added by chart_view
   if(text_area && glyph) px=fg;
-  if(border_active) px=12'h9bc;
-  // Modal: overlay content over a dimmed background. Physical controls are
-  // visual only; Enter closes modal, it never executes a financial trade.
-  if(modal) begin
-   px={1'b0,px[11:9],1'b0,px[7:5],1'b0,px[3:1]};
-   if(x>=188 && x<=457 && y>=127 && y<=354) begin
-    px=12'h1b2;
-    if(x==188 || x==457 || y==127 || y==354) px=12'h586;
-    if(x>=201 && x<=446 && y>=175 && y<=207) px=12'h253;
-    if(x>=204 && x<=319 && y>=175 && y<=207 && !dollars_mode) px=12'h455;
-    if(x>=321 && x<=441 && y>=175 && y<=207 && dollars_mode) px=12'h455;
-    if(x>=205 && x<=440 && y>=218 && y<=254) px=12'h111;
-    if((x>=205 && x<=440) && (y==218 || y==254)) px=12'h586;
-    if((x==205 || x==440) && y>=218 && y<=254) px=12'h586;
-    if(x>=205 && x<=440 && y>=285 && y<=319) px=12'hdde;
-    if(text_area && glyph) px=(y>=285 && y<=319)?12'h111:WHITE;
-   end
-  end
  end
  initial begin rgb=0;hs=1;vs=1;end
  always @(posedge clk) begin
