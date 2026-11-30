@@ -8,7 +8,7 @@
 
 | Name | GitHub |
 |---|---|
-| Caleb | |
+| Caleb | |[css-pezn](https://github.com/css-pezn)|
 | Dylan | [dsharma21](https://github.com/dsharma21) |
 | Lincoln | [lincnchn](https://github.com/lincnchn) |
 | Matthew | [m2005kung](https://github.com/m2005kung) |
