@@ -5,7 +5,7 @@ module portfolio #(
     )(
     input clk, rst, market_open, buy, sell,
     input [1:0] stock,
-    input [10:0] order_dollars,
+    input [13:0] order_dollars,
     input [95:0] prices_flat,
     input [2:0] quote_valid,
     output reg [63:0] cash_cents,
@@ -22,8 +22,8 @@ module portfolio #(
     // Positions use 32 integer bits and 32 fractional bits per share.
     reg [63:0] shares [0:2];
     wire [31:0] price = prices_flat[32*stock +: 32];
-    wire [17:0] order_cents = order_dollars * 18'd100;
-    wire [49:0] numerator = {order_cents, 32'b0} + {19'b0, price[31:1]};
+    wire [20:0] order_cents = order_dollars * 21'd100;
+    wire [52:0] numerator = {order_cents, 32'b0} + {22'b0, price[31:1]};
     wire valid_order = (buy ^ sell) && stock < 3 && order_dollars != 0;
     wire available = market_open && quote_valid[stock] && price != 0;
     wire start = status != PENDING && valid_order && available &&
@@ -31,10 +31,13 @@ module portfolio #(
 
     reg pending_buy;
     reg [1:0] pending_stock;
-    reg [17:0] pending_cents;
-    wire [49:0] order_shares;
+    reg [20:0] pending_cents;
+    // The price when the order was sent. The sell check uses it too, so a new
+    // quote in the middle of an order can't change what the order is worth.
+    reg [31:0] pending_price;
+    wire [52:0] order_shares;
     wire done;
-    udiv #(.NUM_WIDTH(50)) u_order_divider (
+    udiv #(.NUM_WIDTH(53)) u_order_divider (
         .clk(clk), .rst(rst), .start(start), .num(numerator), .den(price),
         .quotient(order_shares), .done(done)
     );
@@ -58,13 +61,13 @@ module portfolio #(
     // Value of the pending stock's position, for the sell check. The 64 x 32
     // multiply is too wide for one 10 ns clock, so it is split over pipeline
     // registers (Vivado puts them inside the DSPs). It is ready long before
-    // the divider finishes (51 clocks).
+    // the divider finishes (54 clocks).
     reg [63:0] check_shares = 0;
     reg [31:0] check_price  = 0;
     reg [95:0] check_p1 = 0, check_p2 = 0, check_p3 = 0;
     always @(posedge clk) begin
         check_shares <= shares[pending_stock];
-        check_price  <= prices_flat[32*pending_stock +: 32];
+        check_price  <= pending_price;
         check_p1     <= check_shares * check_price;
         check_p2     <= check_p1;
         check_p3     <= check_p2 + 96'd2147483648;   // round to the nearest cent
@@ -85,6 +88,7 @@ module portfolio #(
             pending_buy <= 0;
             pending_stock <= 0;
             pending_cents <= 0;
+            pending_price <= 0;
             status <= READY;
         end else if (status == PENDING) begin
             if (done) begin
@@ -120,6 +124,7 @@ module portfolio #(
                 pending_buy <= buy;
                 pending_stock <= stock;
                 pending_cents <= order_cents;
+                pending_price <= price;
                 status <= PENDING;
             end
         end

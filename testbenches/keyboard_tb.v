@@ -8,16 +8,18 @@ module keyboard_tb(
     reg clk = 0, rst = 1;
     reg ps2_clk = 1, ps2_data = 1;
     wire [1:0] sel_index;
-    wire range_prev, range_next;
+    wire range_prev, range_next, key_press;
+    reg typing = 0;
 
     wire [7:0] last_code;
-    keyboard #(1_000_000) kb0(clk, rst, ps2_clk, ps2_data, sel_index, range_prev, range_next, last_code);
+    keyboard #(1_000_000) kb0(clk, rst, ps2_clk, ps2_data, typing, sel_index, range_prev, range_next, key_press, last_code);
 
     // Count the arrow pulses
-    integer n_prev = 0, n_next = 0;
+    integer n_prev = 0, n_next = 0, n_key = 0;
     always @(posedge clk) begin
         if (range_prev) n_prev = n_prev + 1;
         if (range_next) n_next = n_next + 1;
+        if (key_press)  n_key  = n_key + 1;
     end
 
     integer errors = 0;
@@ -130,7 +132,20 @@ module keyboard_tb(
     check(last_code, 8'h74, "last code on the LEDs");
     check(sel_index, 2, "arrows don't change the index");
 
-    // 11. Reset goes back to SPY
+    // 11. Typing: key 1 gives a key press but doesn't pick the chart
+    typing = 1; n_key = 0;
+    send_code(8'h16);
+    check(n_key, 1, "key press while typing");
+    check(sel_index, 2, "typing 1 keeps DIA");
+    send_code(8'hF0); send_code(8'h16);
+    check(n_key, 1, "letting go is not a key press");
+    send_code(8'hE0); send_code(8'h5A);
+    check(n_key, 2, "keypad Enter is a key press");
+    send_code(8'hE0); send_code(8'h71);
+    check(n_key, 2, "other E0 keys are not");
+    typing = 0;
+
+    // 12. Reset goes back to SPY
     @(posedge clk) rst = 1;
     @(posedge clk) rst = 0;
     @(posedge clk);

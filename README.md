@@ -35,6 +35,7 @@ CPU RESET and power cycling restore that balance and clear all positions.
 | Switches | Action |
 |---|---|
 | Keys 1 / 2 / 3, or SW1–0 | Select SPY, QQQ, or DIA for both the order and the chart (USB keyboard, or switches 00 / 01 / 10 or 11; whichever changed last wins) |
+| B or S, amount, Enter | Type a buy or sell order in whole dollars, up to $16,383 (Backspace deletes a digit, Esc cancels) |
 | SW11–2 | Set the whole-dollar order amount minus one. All off gives $1, all on gives $1,024 |
 | SW15 | Raise to buy |
 | ← / → keys, or BTNC | Chart time range: 1m, 5m, 30m, 1h, 5h, 1D (starts on 1D; BTNC steps right) |
@@ -131,6 +132,7 @@ Block diagram, packet format, and board controls: [docs/architecture.md](docs/ar
 | `udiv` | Divider (chart scale) |
 | `keyboard` | USB keyboard: keys 1 / 2 / 3 pick the index, ← / → the time range |
 | `trade_controls` | Debounced trading switches: stock, dollar amount, buy and sell |
+| `order_entry` | Typed orders: B or S, dollar amount, Enter |
 | `portfolio` | Paper-trading account: cash, shares, total value, order checks |
 | `v11_dashboard` | The screen (Rad's V11 design): picture background, large fonts, live clock, prices, account, and holdings |
 | `bin_to_bcd` | Binary to decimal digits for the displays |

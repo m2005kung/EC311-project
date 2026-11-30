@@ -31,6 +31,7 @@ Submission Contents
     udiv.v                    Divider (for the chart scale)
     keyboard.v                USB keyboard: keys 1 2 3 pick the chart
     trade_controls.v          Debounced trading switches (Dylan)
+    order_entry.v             Typed orders from the keyboard
     portfolio.v               Paper-trading account (Dylan)
     day_change.v              Change of each index since the open
     v11_dashboard.v           The screen (Rad's V11 design, live data)
@@ -74,6 +75,7 @@ Module Hierarchy
   |-- price_store     (u_price_store)
   |-- trade_controls  (u_trade_controls)
   |-- keyboard        (u_keyboard)
+  |-- order_entry     (u_order_entry)
   |-- portfolio       (u_portfolio)
   |-- day_change      (u_day_change)
   |   `-- udiv        (u_div)
@@ -94,6 +96,7 @@ Inputs
   Keyboard   Keys 1 / 2 / 3 pick the index (SPY / QQQ / DIA); left / right
              arrows step the chart time range (1m 5m 30m 1h 5h 1D). Plain wired
              USB keyboard in the USB HOST port. Keypad 4 / 6 also step it.
+             B or S, the dollar amount, Enter: buy or sell. Esc cancels.
   SW1-0      Also pick the chart: 0 SPY, 1 QQQ, 2 or 3 DIA (last change wins)
   SW11-2     Order dollars minus 1 (all off = $1)
   SW15       Raise to buy the index on the chart

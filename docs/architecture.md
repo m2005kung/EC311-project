@@ -41,6 +41,7 @@ How the Verilog modules connect. This version has the New York clock, the UART p
 | `udiv` | `src/udiv.v` | sequential | Divider, 32 clocks (chart scale) |
 | `keyboard` | `src/keyboard.v` | sequential | USB keyboard (as PS/2): keys 1 / 2 / 3 pick the index, ← / → step the time range |
 | `trade_controls` | `src/trade_controls.v` | sequential | Debounces the switches (20 ms); quantity, one buy or sell pulse per raise |
+| `order_entry` | `src/order_entry.v` | sequential | Typed orders: B or S, dollar amount, Enter; switch orders pass through it |
 | `portfolio` | `src/portfolio.v` | sequential | Cash, shares, total value; checks each order (open market, quote, cash, shares) |
 | `v11_dashboard` | `src/v11_dashboard.v` | sequential | The screen (Rad's V11 design): 640x480 picture ROM (`v11_frame.mem`), three font ROMs, and live text: clock, market status, prices, account cards, holdings, order line |
 | `bin_to_bcd` | `src/bin_to_bcd.v` | combinational | Binary to decimal digits, for the displays |
@@ -96,7 +97,8 @@ The board drops a packet with a bad checksum, turns on LED 4, and waits for the 
 |---|---|
 | Keys 1 / 2 / 3 | Chart SPY / QQQ / DIA (USB keyboard in the USB HOST port) |
 | SW1-SW0 | Also pick the chart: 0 SPY, 1 QQQ, 2 or 3 DIA (whichever changed last wins). Trades use the same index. |
-| SW11-SW2 | Order quantity minus 1 (all off = 1 share, all on = 1,024) |
+| B or S, amount, Enter | Type a buy or sell order in dollars (Esc cancels) |
+| SW11-SW2 | Order dollars minus 1 (all off = $1, all on = $1,024) |
 | SW15 | Raise to buy (one order per raise) |
 | ← / → keys | Chart time range: 1m, 5m, 30m, 1h, 5h, 1D (starts on 1D) |
 | BTNC | Next chart time range (backup for the arrow keys) |

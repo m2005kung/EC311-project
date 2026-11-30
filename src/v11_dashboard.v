@@ -27,7 +27,8 @@ module v11_dashboard(
  input [31:0] cash,
  input [31:0] total,
  input [191:0] holdings_flat, position_cents_flat,
- input [10:0] order_dollars,
+ input [13:0] order_dollars,
+ input typing, typing_sell,      // an order is being typed on the keyboard
  input [2:0] order_status,
  // Chart time range (range_sel: 0 1m, 1 5m, 2 30m, 3 1h, 4 5h, 5 1D) and
  // the five times under the chart from chart_view: {hh5, mm6, ss6} each
@@ -196,7 +197,7 @@ endcase end endfunction
  bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bs0(.bin(display0),.bcd(s0_d));
  bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bs1(.bin(display1),.bcd(s1_d));
  bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bs2(.bin(display2),.bcd(s2_d));
- bin_to_bcd #(.BIN_W(16),.DIGITS(5)) bq(.bin({5'b0,order_dollars}),.bcd(q_d));
+ bin_to_bcd #(.BIN_W(16),.DIGITS(5)) bq(.bin({2'b0,order_dollars}),.bcd(q_d));
 
  // Change since the open: percent for each index, dollars for the selected one
  wire [19:0] p0_d,p1_d,p2_d;
@@ -462,7 +463,11 @@ endcase end endfunction
   else if(x>=140 && x<196 && y>=427 && y<439) begin tx=140;ty=427;kind=3;nch=8;fg=MUTED;text_area=1;erase=1;end
   else if(x>=196 && x<370 && y>=427 && y<439) begin
    tx=196;ty=427;nch=24;text_area=1;erase=1;
-   case(order_status)
+   if(typing) begin
+    str=typing_sell?"SELL: ENTER=OK  ESC=STOP":"BUY:  ENTER=OK  ESC=STOP";
+    fg=typing_sell?RED:GREEN;
+   end
+   else case(order_status)
     0:begin str="READY                   ";fg=MUTED;end
     1:begin str="ORDER FILLED            ";fg=GREEN;end
     2:begin str="CLOSED / WAIT FOR QUOTE ";fg=RED;end

@@ -6,6 +6,7 @@
 // Keys 1 / 2 / 3 on a USB keyboard (USB HOST port) pick the index on the
 // chart: SPY / QQQ / DIA. SW1-0 also pick it (0 SPY, 1 QQQ, 2 or 3 DIA);
 // whichever changed last wins. Trading uses the same index.
+// Typed orders: B (buy) or S (sell), the dollar amount, Enter. Esc cancels.
 // Paper trading (Dylan): SW11-2 set the dollar amount (switch value + 1), raising SW15
 // buys and raising SW12 sells. The account starts with $10,000.00.
 // The VGA shows Rad's V11 screen with live data: clock, market status,
@@ -191,21 +192,31 @@ module top #(
     // dollar amount (switch value + 1), raising SW15 buys and raising SW12 sells.
     wire        buy, sell;
     wire [1:0]  sw_sel;                  // SW1-0: 0 SPY, 1 QQQ, 2 or 3 DIA
-    wire [10:0] order_dollars;
+    wire [10:0] sw_dollars;
+    wire        sw_buy, sw_sell;
+    wire [13:0] order_dollars;
 
     trade_controls #(.STABLE_CYCLES((CLK_FREQ < 50) ? 1 : CLK_FREQ / 50))
         u_trade_controls (
-        .clk(clk), .rst(rst), .sw(sw), .buy(buy), .sell(sell),
-        .stock(sw_sel), .order_dollars(order_dollars)
+        .clk(clk), .rst(rst), .sw(sw), .buy(sw_buy), .sell(sw_sell),
+        .stock(sw_sel), .order_dollars(sw_dollars)
     );
 
     // Pick the index for the chart and for trading: keys 1 / 2 / 3, or SW1-0.
     // Whichever changed last wins, so the switches still work without a keyboard.
     wire [1:0] kb_sel;
-    wire       key_range_prev, key_range_next;
+    wire        key_range_prev, key_range_next, key_press;
+    wire        typing, typing_sell, hold_index;
+    wire [13:0] shown_dollars;           // order amount on the screen
     wire [7:0] key_code;                 // last key code, shown on LED15-8
-    keyboard #(CLK_FREQ) u_keyboard(clk, rst, ps2_clk, ps2_data, kb_sel,
-                                    key_range_prev, key_range_next, key_code);
+    keyboard #(CLK_FREQ) u_keyboard(clk, rst, ps2_clk, ps2_data, typing, kb_sel,
+                                    key_range_prev, key_range_next, key_press, key_code);
+
+    // Typed orders: B or S, the dollar amount, Enter. The switch orders go
+    // through here too. The index can't change until the order is sent.
+    order_entry u_order_entry(clk, rst, key_press, key_code, sw_buy, sw_sell, sw_dollars,
+                              buy, sell, order_dollars, typing, typing_sell,
+                              shown_dollars, hold_index);
 
     reg [1:0] sel_index = 0, kb_prev = 0, sw_prev = 0;
     always @(posedge clk) begin
@@ -213,6 +224,8 @@ module top #(
         sw_prev <= sw_sel;
         if (rst)
             sel_index <= sw_sel;
+        else if (hold_index)
+            sel_index <= sel_index;
         else if (kb_sel != kb_prev)
             sel_index <= kb_sel;
         else if (sw_sel != sw_prev)
@@ -386,7 +399,8 @@ module top #(
         .dollars_mode(1'b0), .quantity(16'd0),
         .cash(cash_cents[31:0]), .total(total_cents[31:0]),
         .holdings_flat(holdings_flat), .position_cents_flat(position_cents_flat),
-        .order_dollars(order_dollars), .order_status(trade_status),
+        .order_dollars(shown_dollars), .order_status(trade_status),
+        .typing(typing), .typing_sell(typing_sell),
         .chart_labels(chart_labels), .label_secs(label_secs),
         .axis_hi(axis_hi), .axis_lo(axis_lo), .axis_has(axis_has),
         .has_open(has_open), .chg_down(chg_down),
