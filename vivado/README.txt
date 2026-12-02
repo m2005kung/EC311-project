@@ -35,7 +35,7 @@ Submission Contents
     portfolio.v               Paper-trading account (Dylan)
     day_change.v              Change of each index since the open
     v11_dashboard.v           The screen (Rad's V11 design, live data)
-    v11_*.mem                 V11 picture and font ROMs (Rad)
+    font_5x7.mem              Standard 5x7 characters for the screen
     vga_sync.v                640x480 60 Hz VGA timing
     bin_to_bcd.v              Binary to decimal digits
     seven_seg.v               7-segment display driver
@@ -57,6 +57,8 @@ Submission Contents
     program.tcl               Loads build/top.bit onto the board
 
   host/
+    lib/                      pyserial, used by replay.py (nothing to install)
+    make_font.py              Makes font_5x7.mem
     replay.py                 Sends a day of prices to the board
     fetch_prices.py           Downloads more days from Alpaca (needs API keys)
     README.md                 How to get Alpaca keys and use fetch_prices.py
@@ -127,7 +129,7 @@ Market States
 
 How to Use
 ----------
-  Quick way (Windows, Vivado installed):
+  Quick way (Windows, with Vivado and Python 3.9 or newer installed):
   a. Unzip this folder somewhere with no spaces in the path,
      for example C:\ec311-dashboard.
   b. Plug the board into PROG/UART and turn it on.
@@ -142,8 +144,7 @@ How to Use
   1. Create Project > RTL Project. Part: xc7a100tcsg324-1
      (Nexys A7-100T).
   2. Add Sources > design sources: every file in DesignSources/,
-     including all four v11_*.mem files. Without them the screen is
-     blank.
+     including font_5x7.mem. Without it the screen has no text.
   3. Add Sources > constraints: constraints/nexys_a7.xdc.
      Optional: add SimSources/ as simulation sources.
   4. Generate Bitstream.
@@ -158,7 +159,6 @@ How to Use
 
   Send prices (same computer, same USB cable):
   7. In a Command Prompt in this folder:
-       py -m pip install --user pyserial
        py host\replay.py --list-ports
   8. Use the board's COM port ("USB Serial Port"; if the first one
      does nothing, try the other):

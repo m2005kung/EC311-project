@@ -134,7 +134,7 @@ Block diagram, packet format, and board controls: [docs/architecture.md](docs/ar
 | `trade_controls` | Debounced trading switches: stock, dollar amount, buy and sell |
 | `order_entry` | Typed orders: B or S, dollar amount, Enter |
 | `portfolio` | Paper-trading account: cash, shares, total value, order checks |
-| `v11_dashboard` | The screen (Rad's V11 design): picture background, large fonts, live clock, prices, account, and holdings |
+| `v11_dashboard` | The screen (Rad's V11 design): drawn boxes and lines, standard 5x7 text, live clock, prices, account, and holdings |
 | `bin_to_bcd` | Binary to decimal digits for the displays |
 | `seven_seg` | 7-segment display driver |
 | `vga_sync` | 640x480 VGA timing |

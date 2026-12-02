@@ -1,13 +1,12 @@
 `timescale 1ns/1ps
 // EC311 V11 appearance renderer, 640x480 RGB444 (Rad's design).
-// Fixed graphical elements are sampled from the V11 HTML and stored in a
-// palette-indexed block ROM, preserving borders, typography, and spacing.
+// Boxes and lines are drawn from the pixel position, and all text is the
+// standard 5x7 font (font_5x7.mem), so there is no picture ROM.
 // Clock, market status, prices, the account cards, the holdings table, and
-// the order line are drawn on top from live data. The price line itself is
+// the order line come from live data. The price line itself is
 // drawn by chart_view in top (x 20-409, y 219-387). The price labels on the
 // right of the chart come from chart_view's scale, and the change since the
 // open (+2.41 (+0.40%)) comes from day_change.
-// ROM is 307200 bytes (~2.46 Mbits), intended for Nexys A7-100T block RAM.
 module v11_dashboard(
  input clk, input rst, input pixel_tick, input video_on,
  input [9:0] x,y, input hsync_in,vsync_in,
@@ -40,113 +39,27 @@ module v11_dashboard(
 );
  localparam [11:0] BG=12'h111, WHITE=12'hfef, MUTED=12'h9aa,
   GREEN=12'h2c9, RED=12'hf67;
- reg [7:0] fb [0:307199];
- reg [7:0] fb_q;
- initial $readmemh("v11_frame.mem",fb);
- wire [18:0] fb_addr = video_on ? (({9'b0,y}<<9)+({9'b0,y}<<7))+x : 19'd0;
- always @(posedge clk) fb_q <= fb[fb_addr];
-function [11:0] palette_rgb;
- input [7:0] idx;
- begin case(idx)
-8'd0: palette_rgb=12'heee;
-8'd1: palette_rgb=12'heee;
-8'd2: palette_rgb=12'heee;
-8'd3: palette_rgb=12'heee;
-8'd4: palette_rgb=12'hdde;
-8'd5: palette_rgb=12'hddd;
-8'd6: palette_rgb=12'hccc;
-8'd7: palette_rgb=12'hbbb;
-8'd8: palette_rgb=12'haab;
-8'd9: palette_rgb=12'h9aa;
-8'd10: palette_rgb=12'h99a;
-8'd11: palette_rgb=12'h899;
-8'd12: palette_rgb=12'h899;
-8'd13: palette_rgb=12'h899;
-8'd14: palette_rgb=12'h889;
-8'd15: palette_rgb=12'h889;
-8'd16: palette_rgb=12'h888;
-8'd17: palette_rgb=12'h789;
-8'd18: palette_rgb=12'h789;
-8'd19: palette_rgb=12'h788;
-8'd20: palette_rgb=12'h778;
-8'd21: palette_rgb=12'h778;
-8'd22: palette_rgb=12'h778;
-8'd23: palette_rgb=12'h678;
-8'd24: palette_rgb=12'h777;
-8'd25: palette_rgb=12'h677;
-8'd26: palette_rgb=12'h677;
-8'd27: palette_rgb=12'h677;
-8'd28: palette_rgb=12'h667;
-8'd29: palette_rgb=12'h667;
-8'd30: palette_rgb=12'h667;
-8'd31: palette_rgb=12'h666;
-8'd32: palette_rgb=12'h567;
-8'd33: palette_rgb=12'h566;
-8'd34: palette_rgb=12'h566;
-8'd35: palette_rgb=12'h566;
-8'd36: palette_rgb=12'h556;
-8'd37: palette_rgb=12'h555;
-8'd38: palette_rgb=12'h455;
-8'd39: palette_rgb=12'h455;
-8'd40: palette_rgb=12'h455;
-8'd41: palette_rgb=12'h445;
-8'd42: palette_rgb=12'h445;
-8'd43: palette_rgb=12'h445;
-8'd44: palette_rgb=12'h445;
-8'd45: palette_rgb=12'h445;
-8'd46: palette_rgb=12'h445;
-8'd47: palette_rgb=12'h444;
-8'd48: palette_rgb=12'h344;
-8'd49: palette_rgb=12'h344;
-8'd50: palette_rgb=12'h334;
-8'd51: palette_rgb=12'h334;
-8'd52: palette_rgb=12'h334;
-8'd53: palette_rgb=12'h333;
-8'd54: palette_rgb=12'h333;
-8'd55: palette_rgb=12'h333;
-8'd56: palette_rgb=12'h333;
-8'd57: palette_rgb=12'h233;
-8'd58: palette_rgb=12'h233;
-8'd59: palette_rgb=12'h233;
-8'd60: palette_rgb=12'h233;
-8'd61: palette_rgb=12'h233;
-8'd62: palette_rgb=12'h233;
-8'd63: palette_rgb=12'h233;
-8'd64: palette_rgb=12'h223;
-8'd65: palette_rgb=12'h223;
-8'd66: palette_rgb=12'h223;
-8'd67: palette_rgb=12'h223;
-8'd68: palette_rgb=12'h223;
-8'd69: palette_rgb=12'h223;
-8'd70: palette_rgb=12'h223;
-8'd71: palette_rgb=12'h223;
-8'd72: palette_rgb=12'h223;
-8'd73: palette_rgb=12'h223;
-8'd74: palette_rgb=12'h222;
-8'd75: palette_rgb=12'h223;
-8'd76: palette_rgb=12'h222;
-8'd77: palette_rgb=12'h222;
-8'd78: palette_rgb=12'h222;
-8'd79: palette_rgb=12'h222;
-8'd80: palette_rgb=12'h122;
-8'd81: palette_rgb=12'h122;
-8'd82: palette_rgb=12'h112;
-8'd83: palette_rgb=12'h112;
-8'd84: palette_rgb=12'h112;
-8'd85: palette_rgb=12'h112;
-8'd86: palette_rgb=12'h112;
-8'd87: palette_rgb=12'h111;
-8'd88: palette_rgb=12'h111;
-8'd89: palette_rgb=12'h111;
-8'd90: palette_rgb=12'h111;
-8'd91: palette_rgb=12'h111;
-8'd92: palette_rgb=12'h111;
-8'd93: palette_rgb=12'h111;
-8'd94: palette_rgb=12'h111;
-8'd95: palette_rgb=12'h111;
-default: palette_rgb=12'h111;
-endcase end endfunction
 
+ // Background: border, divider lines, account cards, and the Buy / Sell boxes
+ wire row_line=(x>=18 && x<=621) && (y==60 || y==118 || y==452);
+ wire col_line=(x==467 && y>=121 && y<=454) || ((x==218 || x==420) && y>=60 && y<=118);
+ wire table_line=(x>=478 && x<=621) && (y==335 || y==365 || y==395);
+ wire card_x=(x>=478 && x<=621);
+ wire card1=card_x && y>=152 && y<=191;
+ wire card2=card_x && y>=197 && y<=235;
+ wire card3=card_x && y>=241 && y<=279;
+ wire card_edge=(x==478 || x==621 || y==152 || y==191 || y==197 || y==235 || y==241 || y==279);
+ wire button=(y>=423 && y<=443) && ((x>=18 && x<=70) || (x>=79 && x<=131));
+ wire button_edge=(x==18 || x==70 || x==79 || x==131 || y==423 || y==443);
+ reg [11:0] back;
+ always @(*) begin
+  back=BG;
+  if(x==0 || x==639 || y==0 || y==479) back=12'h233;
+  else if(row_line || col_line || (y==209 && x>=18 && x<=453)) back=12'h223;
+  else if(table_line) back=(y==335)?12'h333:12'h223;
+  else if(card1 || card2 || card3) back=card_edge?(card1?12'h445:12'h334):12'h112;
+  else if(button && button_edge) back=12'h455;
+ end
 
  wire inside_chart=(x>=20 && x<=451 && y>=216 && y<=395);
  // Faint dashed grid (as in the V11 design) and a solid base line, so the
@@ -191,6 +104,7 @@ endcase end endfunction
  bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bs1(.bin(display1),.bcd(s1_d));
  bin_to_bcd #(.BIN_W(32),.DIGITS(10)) bs2(.bin(display2),.bcd(s2_d));
  bin_to_bcd #(.BIN_W(16),.DIGITS(5)) bq(.bin({2'b0,order_dollars}),.bcd(q_d));
+
 
  // Change since the open: percent for each index, dollars for the selected one
  wire [19:0] p0_d,p1_d,p2_d;
@@ -332,8 +246,42 @@ endcase end endfunction
   else chg_at=signed_at(db,neg,pos-4-lp);
  end endfunction
 
- // Text sprites. Each field is resolved from the pixel position.
- // Fonts: small 7x12, medium 11x19, large 15x27. ROM sprites have no CSS.
+ // Fixed labels (small text), apart from the live fields below
+ reg s_on,s_white; reg [9:0] s_tx,s_ty; reg [4:0] s_n;
+ reg [8*24-1:0] s_str;
+ always @(*) begin
+  s_on=0;s_white=0;s_tx=18;s_ty=16;s_n=0;s_str=0;
+  if(y>=16 && y<28 && x>=18 && x<172) begin s_on=1;s_n=22;s_str="NEW YORK - MARKET TIME";end
+  else if(y>=73 && y<85) begin
+   s_ty=73;
+   if(x>=18 && x<39)        begin s_on=1;s_white=1;s_tx=18; s_n=3;s_str="SPY";end
+   else if(x>=44 && x<93)   begin s_on=1;s_tx=44; s_n=7;s_str="S&P 500";end
+   else if(x>=231 && x<252) begin s_on=1;s_white=1;s_tx=231;s_n=3;s_str="QQQ";end
+   else if(x>=257 && x<299) begin s_on=1;s_tx=257;s_n=6;s_str="NASDAQ";end
+   else if(x>=433 && x<454) begin s_on=1;s_white=1;s_tx=433;s_n=3;s_str="DIA";end
+   else if(x>=459 && x<480) begin s_on=1;s_tx=459;s_n=3;s_str="DOW";end
+  end
+  else if(y>=428 && y<440) begin
+   s_ty=428;s_white=1;
+   if(x>=34 && x<55)      begin s_on=1;s_tx=34;s_n=3;s_str="BUY";end
+   else if(x>=91 && x<119) begin s_on=1;s_tx=91;s_n=4;s_str="SELL";end
+  end
+  else if(x>=478 && x<541 && y>=131 && y<143) begin s_on=1;s_white=1;s_tx=478;s_ty=131;s_n=9;s_str="PORTFOLIO";end
+  else if(x>=486 && x<563 && y>=157 && y<169) begin s_on=1;s_tx=486;s_ty=157;s_n=11;s_str="TOTAL VALUE";end
+  else if(x>=486 && x<584 && y>=201 && y<213) begin s_on=1;s_tx=486;s_ty=201;s_n=14;s_str="AVAILABLE CASH";end
+  else if(x>=486 && x<542 && y>=245 && y<257) begin s_on=1;s_tx=486;s_ty=245;s_n=8;s_str="INVESTED";end
+  else if(x>=478 && x<534 && y>=294 && y<306) begin s_on=1;s_tx=478;s_ty=294;s_n=8;s_str="HOLDINGS";end
+  else if(x>=478 && x<618 && y>=318 && y<330) begin
+   // Lined up with the holdings rows
+   s_on=1;s_ty=318;
+   if(x<513) begin s_tx=478;s_n=5;s_str="ASSET";end
+   else if(x<562) begin s_tx=520;s_n=6;s_str="SHARES";end
+   else begin s_tx=583;s_n=5;s_str="VALUE";end
+  end
+ end
+
+ // Live text. Each field is resolved from the pixel position.
+ // Character cells: small 7x12, medium 11x19, large 15x27.
  reg text_area; reg [7:0] ch;
  reg [11:0] fg;
  reg [9:0] tx,ty;
@@ -475,6 +423,9 @@ endcase end endfunction
   end
   // Dynamic price digits override text when bcd assigned; if literal str is
   // zero this is the price field (other fields have a non-zero string).
+  if(s_on) begin
+   text_area=1;tx=s_tx;ty=s_ty;nch=s_n;str=s_str;fg=s_white?WHITE:MUTED;
+  end
   if(text_area) begin
    offx=x-tx;offy=y-ty;
    case(fsize)
@@ -508,33 +459,32 @@ endcase end endfunction
   end
  end
 
- reg [7:0] font_sm [0:4095];
- reg [15:0] font_md[0:8191],font_lg[0:8191];
- initial begin
-  $readmemh("v11_font_sm.mem",font_sm);
-  $readmemh("v11_font_md.mem",font_md);
-  $readmemh("v11_font_lg.mem",font_lg);
- end
- reg [7:0] sm_q;
- reg [15:0] md_q,lg_q;
+ // One 5x7 font for all sizes: small as it is, medium 2 x 2, large 2 x 3
+ reg [7:0] font [0:1023];
+ initial $readmemh("font_5x7.mem",font);
+ reg [7:0] font_q;
  wire [9:0] glyph_pos=x-tx;
  wire [4:0] gl_x=(fsize==0)?(glyph_pos%7):(fsize==1)?(glyph_pos%11):(glyph_pos%15);
  wire [4:0] gl_y=y-ty;
- always @(posedge clk) begin
-  sm_q<=font_sm[{ch,gl_y[3:0]}];
-  md_q<=font_md[{ch,gl_y}];
-  lg_q<=font_lg[{ch,gl_y}];
+ // Row and column of the 5x7 drawing
+ reg [2:0] gr,gc;
+ reg in_glyph;
+ wire [4:0] gy2=gl_y-5'd2, gy3=gl_y-5'd3, gx1=gl_x-5'd1, gx2=gl_x-5'd2;
+ always @(*) begin
+  case(fsize)
+   0:begin in_glyph=(gl_x>=1 && gl_x<6 && gl_y>=2 && gl_y<9);gr=gy2[2:0];gc=gx1[2:0];end
+   1:begin in_glyph=(gl_x<10 && gl_y>=2 && gl_y<16);gr=gy2[3:1];gc=gl_x[3:1];end
+   default:begin in_glyph=(gl_x>=2 && gl_x<12 && gl_y>=3 && gl_y<24);gr=gy3/3;gc=gx2[3:1];end
+  endcase
  end
- wire glyph=(fsize==0)?sm_q[7-gl_x]:(fsize==1)?md_q[15-gl_x]:lg_q[15-gl_x];
+ always @(posedge clk) font_q<=font[{ch[6:0],gr}];
+ wire glyph=in_glyph && font_q[3'd4-gc];
 
  // Widget backgrounds and selection highlights.
  reg [11:0] px;
  always @(*) begin
-  px=palette_rgb(fb_q);
-  // Blank areas: the toolbar (it does nothing), the picture's "Closes in",
-  // and the picture's footer. Then each live field clears its own box.
-  if((x>=16 && x<252 && y>=176 && y<206) || (x>=495 && x<632 && y>=32 && y<54) ||
-     (x>=16 && x<340 && y>=455 && y<478)) px=BG;
+  px=back;
+  // Each live field clears its own box
   if(erase) px=ecol;
   // The selected time-range tab gets a lighter box
   if(y>=181 && y<199 && ((range_sel==0 && x>=18 && x<58) || (range_sel==1 && x>=60 && x<100) ||

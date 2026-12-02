@@ -15,8 +15,7 @@ Usage:
     python3 host/replay.py 2025-06-12 --dry-run --stop 09:30:03   # print, no board
 
 A date means host/data/<date>.csv; a path to a CSV also works.
-Needs pyserial to talk to the board (pip install pyserial).
---dry-run and --out do not need it.
+Needs Python 3.9 or newer. pyserial is included in host/lib.
 """
 
 import argparse
@@ -28,6 +27,10 @@ from pathlib import Path
 
 HOST_DIR = Path(__file__).resolve().parent
 DATA_DIR = HOST_DIR / "data"
+
+# pyserial comes with the project in host/lib, so nothing has to be installed
+for wheel in (HOST_DIR / "lib").glob("pyserial-*.whl"):
+    sys.path.append(str(wheel))
 
 START_BYTE = 0xA5
 TYPE_TIME = 0x10

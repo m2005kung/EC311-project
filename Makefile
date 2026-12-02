@@ -39,7 +39,7 @@ wave: sim
 # (paths changed to DesignSources/ and SimSources/). Never host/.env.
 package: | $(BUILD)
 	rm -rf $(PKG) $(PKG).zip
-	mkdir -p $(PKG)/DesignSources $(PKG)/SimSources $(PKG)/constraints $(PKG)/host/data
+	mkdir -p $(PKG)/DesignSources $(PKG)/SimSources $(PKG)/constraints $(PKG)/host/data $(PKG)/host/lib
 	cp src/*.v src/*.mem $(PKG)/DesignSources/
 	cp testbenches/*_tb.v $(PKG)/SimSources/
 	cp constraints/nexys_a7.xdc $(PKG)/constraints/
@@ -47,6 +47,9 @@ package: | $(BUILD)
 	cp vivado/package.mk $(PKG)/Makefile
 	cp host/replay.py host/fetch_prices.py host/README.md host/.env.example $(PKG)/host/
 	cp host/data/*.csv $(PKG)/host/data/
+	cp host/lib/*.whl $(PKG)/host/lib/
+	sed -e 's/"src"/"DesignSources"/' host/make_font.py > $(PKG)/host/make_font.py
+	cp -R docs $(PKG)/docs
 	mkdir -p $(PKG)/vivado
 	cp vivado/build_and_program.bat vivado/open_in_vivado.bat vivado/build.tcl vivado/program.tcl $(PKG)/vivado/
 	sed -e 's/\$$repo src /$$repo DesignSources /' -e 's/\$$repo testbenches /$$repo SimSources /' \

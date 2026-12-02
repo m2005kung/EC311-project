@@ -20,7 +20,7 @@ How the Verilog modules connect. This version has the New York clock, the UART p
                                                                                     ▼
              ┌──────────┐  x, y                                   ┌─────────────────────┐
              │ vga_sync ├────────────────────────────────────────►│    v11_dashboard    │──► VGA pins
-             └──────────┘                                         │ (picture + live text)│   (price line on top)
+             └──────────┘                                         │ (boxes + live text)  │   (price line on top)
                                                                   └─────────────────────┘
  clock / countdown ──► bin_to_bcd ──► seven_seg ──► 7-segment display
 ```
@@ -43,7 +43,7 @@ How the Verilog modules connect. This version has the New York clock, the UART p
 | `trade_controls` | `src/trade_controls.v` | sequential | Debounces the switches (20 ms); quantity, one buy or sell pulse per raise |
 | `order_entry` | `src/order_entry.v` | sequential | Typed orders: B or S, dollar amount, Enter; switch orders pass through it |
 | `portfolio` | `src/portfolio.v` | sequential | Cash, shares, total value; checks each order (open market, quote, cash, shares) |
-| `v11_dashboard` | `src/v11_dashboard.v` | sequential | The screen (Rad's V11 design): 640x480 picture ROM (`v11_frame.mem`), three font ROMs, and live text: clock, market status, prices, account cards, holdings, order line |
+| `v11_dashboard` | `src/v11_dashboard.v` | sequential | The screen (Rad's V11 design): boxes and lines, standard 5x7 text (`font_5x7.mem`), and live values: clock, market status, prices, account cards, holdings, order line |
 | `bin_to_bcd` | `src/bin_to_bcd.v` | combinational | Binary to decimal digits, for the displays |
 | `seven_seg` | `src/seven_seg.v` | sequential | Drives the 8-digit 7-segment display |
 | `vga_sync` | `src/vga_sync.v` | sequential | 640x480 at 60 Hz timing |
