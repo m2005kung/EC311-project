@@ -27,7 +27,7 @@ Submission Contents
     packet_parser.v           Bytes to price and time-sync packets
     price_store.v             Latest price of each index
     chart_history.v           Each minute's closing price, for the chart
-    chart_view.v              Draws the chart of the selected index
+    chart_view.v              Draws the chart and its moving average
     udiv.v                    Divider (for the chart scale)
     keyboard.v                USB keyboard: keys 1 2 3 pick the chart
     trade_controls.v          Debounced trading switches (Dylan)

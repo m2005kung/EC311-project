@@ -27,6 +27,12 @@
 // chart_rgb instead of the screen behind it. Both change on pixel_tick.
 // The line is 2 pixels thick: green if the window ends at or above where
 // it starts, red if it ends lower.
+//
+// Moving average: in pass 2, each column also reads the data at the times
+// of the 15 columns before it (also left of the chart's edge) and draws the
+// average of those 16 as a thin amber line under the price line. So it
+// smooths over 16 columns in every view: 16 minutes on 1D, about 74 seconds
+// on 30m. It is only drawn where all 16 have a price.
 module chart_view #(
     parameter X0     = 80,     // left edge of the chart (pixels)
     parameter PLOT_W = 390,    // columns
@@ -66,10 +72,13 @@ module chart_view #(
 
     localparam [11:0] UP     = 12'h2C9;    // green, as on the V11 screen
     localparam [11:0] DOWN   = 12'hF67;    // red
+    localparam [11:0] AVG    = 12'hFD5;    // amber, the moving average
+    localparam MA_N          = 16;         // points in the moving average (a power of 2)
 
-    // Rows to draw for each column: {valid, low row, high row}
-    reg [18:0] ytab [0:511];
-    reg [18:0] ytab_q = 0;
+    // Rows to draw for each column:
+    // {average: valid, low row, high row, price: valid, low row, high row}
+    reg [37:0] ytab [0:511];
+    reg [37:0] ytab_q = 0;
     reg [18:0] ytab_prev = 0;    // the column to the left, for the 2-pixel pen
     integer yi;
     initial for (yi = 0; yi < 512; yi = yi + 1) ytab[yi] = 0;
@@ -115,6 +124,9 @@ module chart_view #(
     localparam P_HH    = 5'd15;
     localparam P_MM    = 5'd16;
     localparam P_DIVWAIT = 5'd17;
+    localparam P_MA_ADDR = 5'd18;  // pass 2: the 15 points before this column
+    localparam P_MA_WAIT = 5'd19;
+    localparam P_MA_LOAD = 5'd20;
 
     reg [4:0]  pstate = P_IDLE;
     reg        vblank_prev = 0;
@@ -132,6 +144,7 @@ module chart_view #(
     reg [8:0]  c = 0;                    // column
     reg        pass2 = 0;
     reg signed [17:0] t = 0;             // time of this column
+    reg signed [17:0] ta = 0;            // time being read (this column, or one before it)
 
     reg [31:0] wmin = 0, wmax = 0;       // the window's low and high
     reg        any = 0;                  // the window has data
@@ -151,6 +164,22 @@ module chart_view #(
     reg        prev_ok = 0;
     reg [8:0]  prev_y = 0;
 
+    // Moving average of this column: the sum of its points and how many
+    reg [3:0]  mk = 0;                   // which column before this one
+    reg signed [33:0] accm = 0;          // that column's acc (below 0 left of the chart)
+    reg [35:0] msum = 0;
+    reg [4:0]  mcount = 0;
+    reg        conv_ma = 0;              // 1 = the price-to-row steps are doing the average
+    reg        ma_out = 0;               // the average is above or below the chart
+    reg        ma_ok = 0;
+    reg [8:0]  ym = 0;                   // its pixel row
+    reg        prev_ma_ok = 0;
+    reg [8:0]  prev_ma_y = 0;
+    wire [31:0] ma_val = msum[35:4];     // sum / 16
+    wire [31:0] cv     = conv_ma ? ma_val : v;   // the value the steps work on
+    wire signed [33:0] accm_t = accm >>> 16;
+    wire signed [17:0] t_ma   = t0 + accm_t[17:0];   // that column's time
+
     // Labels: time of day in seconds, turned into hh, mm, ss
     reg [2:0]  k = 0;
     reg [16:0] tod = 0;
@@ -166,9 +195,9 @@ module chart_view #(
 
     // This column's time, and whether there is data for it
     wire signed [17:0] t_col = t0 + $signed({1'b0, acc[31:16]});
-    wire        t_in   = has && (t >= first) && (t <= last);
+    wire        t_in   = has && (ta >= first) && (ta <= last);
     wire [31:0] data_now = use_sec ? sec_data[31:0] : hist_data;
-    wire        data_ok  = t_in && (!use_sec || sec_data[35:32] == t[14:11]);
+    wire        data_ok  = t_in && (!use_sec || sec_data[35:32] == ta[14:11]);
 
     // Label k's time in the window: t0 + k * span / 4
     wire [17:0] kspan = {15'b0, k} * {6'b0, span};
@@ -217,6 +246,7 @@ module chart_view #(
 
                 P_ADDR: begin
                     t         <= t_col;
+                    ta        <= t_col;
                     hist_addr <= {psel, t_col[8:0]};
                     sec_addr  <= {psel, t_col[10:0]};
                     pstate    <= P_WAIT;
@@ -227,7 +257,31 @@ module chart_view #(
                 P_LOAD: begin
                     v      <= data_now;
                     v_ok   <= data_ok;
-                    pstate <= pass2 ? P_C1 : P_MINMAX;
+                    msum   <= data_ok ? {4'b0, data_now} : 36'd0;
+                    mcount <= data_ok ? 5'd1 : 5'd0;
+                    mk     <= 1;
+                    accm   <= $signed({2'b0, acc}) - $signed({2'b0, step});
+                    pstate <= pass2 ? P_MA_ADDR : P_MINMAX;
+                end
+
+                // Moving average: read the 15 columns before this one
+                P_MA_ADDR: begin
+                    ta        <= t_ma;
+                    hist_addr <= {psel, t_ma[8:0]};
+                    sec_addr  <= {psel, t_ma[10:0]};
+                    pstate    <= P_MA_WAIT;
+                end
+
+                P_MA_WAIT: pstate <= P_MA_LOAD;         // memory answers next clock
+
+                P_MA_LOAD: begin
+                    if (data_ok) begin
+                        msum   <= msum + data_now;
+                        mcount <= mcount + 1'b1;
+                    end
+                    mk     <= mk + 1'b1;
+                    accm   <= accm - $signed({2'b0, step});
+                    pstate <= (mk == MA_N - 1) ? P_C1 : P_MA_ADDR;
                 end
 
                 // Pass 1: low and high of the window
@@ -260,11 +314,14 @@ module chart_view #(
                 end
 
                 // Price to pixel row: row = Y_BOT - (v - lo) * scale / 65536,
-                // pinned to the top or bottom edge if v is outside the chart
+                // pinned to the top or bottom edge if v is outside the chart.
+                // Then the same steps again for the average (conv_ma = 1),
+                // which is not drawn if it is outside the chart.
                 P_C1: begin
-                    over   <= (v >= hi);
-                    under  <= (v <= lo);
-                    d      <= v - lo;
+                    over   <= (cv >= hi);
+                    under  <= (cv <= lo);
+                    ma_out <= (cv > hi) || (cv < lo);
+                    d      <= cv - lo;
                     pstate <= P_C2;
                 end
 
@@ -279,19 +336,30 @@ module chart_view #(
                 end
 
                 P_C4: begin
-                    yv     <= over ? Y_TOP : under ? Y_BOT : Y_BOT - prod[24:16];
-                    pstate <= P_WRITE;
+                    if (!conv_ma) begin
+                        yv      <= over ? Y_TOP : under ? Y_BOT : Y_BOT - prod[24:16];
+                        conv_ma <= 1;
+                        pstate  <= P_C1;
+                    end
+                    else begin
+                        ym      <= over ? Y_TOP : under ? Y_BOT : Y_BOT - prod[24:16];
+                        ma_ok   <= v_ok && (mcount == MA_N) && !ma_out;
+                        conv_ma <= 0;
+                        pstate  <= P_WRITE;
+                    end
                 end
 
                 P_WRITE: begin
-                    // Join this column to the last one with a vertical run
-                    if (prev_ok && v_ok)
-                        ytab[c] <= {1'b1, (yv < prev_y) ? {yv, prev_y} : {prev_y, yv}};
-                    else
-                        ytab[c] <= {v_ok, yv, yv};
-                    prev_ok <= v_ok;
-                    prev_y  <= yv;
-                    pstate  <= P_NEXT;
+                    // Join each line to the last column with a vertical run
+                    ytab[c] <= {(prev_ma_ok && ma_ok) ? {1'b1, (ym < prev_ma_y) ? {ym, prev_ma_y} : {prev_ma_y, ym}}
+                                                      : {ma_ok, ym, ym},
+                                (prev_ok && v_ok)     ? {1'b1, (yv < prev_y) ? {yv, prev_y} : {prev_y, yv}}
+                                                      : {v_ok, yv, yv}};
+                    prev_ok    <= v_ok;
+                    prev_y     <= yv;
+                    prev_ma_ok <= ma_ok;
+                    prev_ma_y  <= ym;
+                    pstate     <= P_NEXT;
                 end
 
                 // Next column, next pass, or done
@@ -358,6 +426,8 @@ module chart_view #(
                         has_data <= any;
                         up      <= (wlast >= wfirst);
                         prev_ok <= 0;
+                        prev_ma_ok <= 0;
+                        conv_ma <= 0;
                         pstate  <= P_ADDR;
                     end
                 end
@@ -374,7 +444,7 @@ module chart_view #(
     always @(posedge clk) begin
         ytab_q <= ytab[col[8:0]];
         if (pixel_tick)
-            ytab_prev <= (col == 0) ? 19'd0 : ytab_q;   // x moves on now
+            ytab_prev <= (col == 0) ? 19'd0 : ytab_q[18:0];   // x moves on now
     end
 
     wire in_plot  = (x >= X0) && (x < X0 + PLOT_W) && (y >= Y_TOP) && (y <= Y_BOT);
@@ -382,16 +452,18 @@ module chart_view #(
     wire on_cur   = ytab_q[18]    && (y >= ytab_q[17:9])    && (y <= ytab_q[8:0] + 1'b1);
     wire on_prev  = ytab_prev[18] && (y >= ytab_prev[17:9]) && (y <= ytab_prev[8:0] + 1'b1);
     wire on_line  = on_cur || on_prev;
+    // The average is 1 pixel wide
+    wire on_ma    = ytab_q[37] && (y >= ytab_q[36:28]) && (y <= ytab_q[27:19]);
 
-    // Pick the color: only the price line (the V11 screen has the grid)
+    // Pick the color: the price line on top of the average (the V11 screen has the grid)
     always @(posedge clk) begin
         if (rst) begin
             chart_on  <= 0;
             chart_rgb <= 0;
         end
         else if (pixel_tick) begin
-            chart_on <= in_plot && on_line;
-            chart_rgb <= up ? UP : DOWN;
+            chart_on <= in_plot && (on_line || on_ma);
+            chart_rgb <= on_line ? (up ? UP : DOWN) : AVG;
         end
     end
 

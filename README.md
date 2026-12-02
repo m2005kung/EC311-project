@@ -1,6 +1,6 @@
 # EC311 FPGA Project
 
-> **Screen:** the VGA shows Rad's V11 dashboard design with live data: clock, market status, prices, the chart of the selected index, the paper-trading account, and holdings. See [CHANGES_V11.md](CHANGES_V11.md).
+> **Screen:** the VGA shows Rad's V11 dashboard design with live data: clock, market status, prices, the chart of the selected index with a 16-column moving average, the paper-trading account, and holdings. See [CHANGES_V11.md](CHANGES_V11.md).
 
 **Wall Street Trading Clock and Market Dashboard.** FPGA final project for EC 311 (Introduction to Digital Logic Design), Fall 2026.
 
@@ -128,7 +128,7 @@ Block diagram, packet format, and board controls: [docs/architecture.md](docs/ar
 | `packet_parser` | Turns bytes into price and time packets |
 | `price_store` | Latest price of each index; frozen while the market is closed |
 | `chart_history` | Each minute's close (whole day) and each second's price (last 34 minutes) for each index |
-| `chart_view` | Draws the price line of the selected index for the chosen time range, scaled to that window |
+| `chart_view` | Draws the price line of the selected index for the chosen time range, scaled to that window, and a 16-column moving average |
 | `udiv` | Divider (chart scale) |
 | `keyboard` | USB keyboard: keys 1 / 2 / 3 pick the index, ← / → the time range |
 | `trade_controls` | Debounced trading switches: stock, dollar amount, buy and sell |

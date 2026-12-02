@@ -247,10 +247,10 @@ module v11_dashboard(
  end endfunction
 
  // Fixed labels (small text), apart from the live fields below
- reg s_on,s_white; reg [9:0] s_tx,s_ty; reg [4:0] s_n;
+ reg s_on,s_white,s_amber; reg [9:0] s_tx,s_ty; reg [4:0] s_n;
  reg [8*24-1:0] s_str;
  always @(*) begin
-  s_on=0;s_white=0;s_tx=18;s_ty=16;s_n=0;s_str=0;
+  s_on=0;s_white=0;s_amber=0;s_tx=18;s_ty=16;s_n=0;s_str=0;
   if(y>=16 && y<28 && x>=18 && x<172) begin s_on=1;s_n=22;s_str="NEW YORK - MARKET TIME";end
   else if(y>=73 && y<85) begin
    s_ty=73;
@@ -266,6 +266,8 @@ module v11_dashboard(
    if(x>=34 && x<55)      begin s_on=1;s_tx=34;s_n=3;s_str="BUY";end
    else if(x>=91 && x<119) begin s_on=1;s_tx=91;s_n=4;s_str="SELL";end
   end
+  // Legend for chart_view's moving average line
+  else if(x>=262 && x<297 && y>=184 && y<196) begin s_on=1;s_amber=1;s_tx=262;s_ty=184;s_n=5;s_str="MA 16";end
   else if(x>=478 && x<541 && y>=131 && y<143) begin s_on=1;s_white=1;s_tx=478;s_ty=131;s_n=9;s_str="PORTFOLIO";end
   else if(x>=486 && x<563 && y>=157 && y<169) begin s_on=1;s_tx=486;s_ty=157;s_n=11;s_str="TOTAL VALUE";end
   else if(x>=486 && x<584 && y>=201 && y<213) begin s_on=1;s_tx=486;s_ty=201;s_n=14;s_str="AVAILABLE CASH";end
@@ -424,7 +426,7 @@ module v11_dashboard(
   // Dynamic price digits override text when bcd assigned; if literal str is
   // zero this is the price field (other fields have a non-zero string).
   if(s_on) begin
-   text_area=1;tx=s_tx;ty=s_ty;nch=s_n;str=s_str;fg=s_white?WHITE:MUTED;
+   text_area=1;tx=s_tx;ty=s_ty;nch=s_n;str=s_str;fg=s_amber?12'hfd5:s_white?WHITE:MUTED;
   end
   if(text_area) begin
    offx=x-tx;offy=y-ty;

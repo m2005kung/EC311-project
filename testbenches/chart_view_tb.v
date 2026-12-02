@@ -84,7 +84,7 @@ module chart_view_tb(
     @(negedge clk) y = 10'd479;
     repeat (2) @(negedge clk);
     @(negedge clk) y = 10'd480;
-    repeat (12000) @(negedge clk);
+    repeat (40000) @(negedge clk);
     end
     endtask
 
@@ -131,6 +131,22 @@ module chart_view_tb(
     check(chart_on, 0, "1D: no data after minute 39");
     show_pixel(80 + 5, 300);
     check(chart_on, 0, "1D: empty pixel");
+    // Moving average of 16 minutes. Minute 24 is 11 x $600 and 5 x $601
+    // ($600.31, row 362), minute 25 is 10 and 6 ($600.37, row 350), so
+    // column 25 joins them from row 350 to 362. Minute 30 is $600.68 (row 288).
+    show_pixel(80 + 25, 356);
+    check(chart_on, 1, "1D: average at minute 25");
+    check(chart_rgb, 12'hFD5, "1D: average is amber");
+    show_pixel(80 + 25, 349);
+    check(chart_on, 0, "1D: average ends at row 350");
+    show_pixel(80 + 25, 363);
+    check(chart_on, 0, "1D: average ends at row 362");
+    show_pixel(80 + 30, 288);
+    check(chart_on, 1, "1D: average at minute 30");
+    show_pixel(80 + 30, 224);
+    check(chart_rgb, 12'h2C9, "1D: price line is drawn over the average");
+    show_pixel(80 + 45, 288);
+    check(chart_on, 0, "1D: no average after the data");
     check(labels[16:0], {5'd9, 6'd30, 6'd0}, "1D first label 09:30");
     check(labels[84:68], {5'd16, 6'd0, 6'd0}, "1D last label 16:00");
     check(label_secs, 0, "1D labels without seconds");
@@ -145,6 +161,15 @@ module chart_view_tb(
     check(chart_on, 1, "1h: minute 10 at $600.00");
     show_pixel(80 + 300, 224);
     check(chart_on, 1, "1h: minute 26 at $601.00");
+    // The average uses the 15 columns before, not 15 minutes: column 270 is
+    // $600.62 (row 300) and column 269 is $600.56 (row 312)
+    show_pixel(80 + 270, 306);
+    check(chart_on, 1, "1h: average at column 270");
+    check(chart_rgb, 12'hFD5, "1h: average is amber");
+    show_pixel(80 + 270, 299);
+    check(chart_on, 0, "1h: average ends at row 300");
+    show_pixel(80 + 270, 313);
+    check(chart_on, 0, "1h: average ends at row 312");
     check(labels[16:0], {5'd9, 6'd10, 6'd0}, "1h first label 09:10");
     check(labels[84:68], {5'd10, 6'd10, 6'd0}, "1h last label 10:10");
 
