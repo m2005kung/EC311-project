@@ -2,7 +2,7 @@
 
 // Binary to BCD converter (double dabble, also called shift-and-add-3).
 // Combinational logic only.
-// Used by seven_seg (clock digits) and screen_layout (prices, cash, P/L).
+// Used by top (clock digits) and v11_dashboard (prices, account).
 module bin_to_bcd #(
     parameter BIN_W  = 32,   // width of the binary input
     parameter DIGITS = 10    // number of BCD digits out (must hold 2^BIN_W - 1)

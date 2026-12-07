@@ -1,7 +1,9 @@
 `timescale 1ns / 1ps
 
 // USB keyboard on the USB HOST port: keys 1, 2, 3 pick the chart, and the
-// left / right arrows step through the chart's time ranges.
+// left / right arrows step through the chart's time ranges. Every key press
+// also goes to order_entry (key_press), which takes typed orders. While one
+// is being typed (typing = 1), 1, 2, 3 are digits and don't pick the chart.
 // The board turns the keyboard into PS/2: the keyboard drives ps2_clk and
 // puts one bit on ps2_data at each falling edge of ps2_clk. One key code
 // is 11 bits: start (0), 8 data bits (lowest bit first), odd parity, stop (1).
@@ -29,9 +31,11 @@ module keyboard #(
     input            rst,          // active-high, synchronous
     input            ps2_clk,      // from the keyboard (pin F4)
     input            ps2_data,     // from the keyboard (pin B2)
+    input            typing,       // 1 = keys 1 2 3 are part of an order
     output reg [1:0] sel_index,    // 0 SPY, 1 QQQ, 2 DIA
     output reg       range_prev,   // one clock pulse: left arrow pressed
     output reg       range_next,   // one clock pulse: right arrow pressed
+    output reg       key_press,    // one clock pulse: a key was pressed, last_code says which
     output reg [7:0] last_code     // the last good code (E0 and F0 included)
     );
 
@@ -49,6 +53,7 @@ module keyboard #(
     initial sel_index  = 0;
     initial range_prev = 0;
     initial range_next = 0;
+    initial key_press  = 0;
     initial last_code  = 0;
 
     // Falling edge of the keyboard clock: was 1, now 0
@@ -64,6 +69,7 @@ module keyboard #(
         data_sync  <= {data_sync[0], ps2_data};
         range_prev <= 0;
         range_next <= 0;
+        key_press  <= 0;
 
         if (rst) begin
             count     <= 0;
@@ -90,11 +96,13 @@ module keyboard #(
                     else begin
                         // A key code: act on presses only, then forget the prefixes
                         if (!release_) begin
-                            if (!ext && code == 8'h16) sel_index <= 0;
-                            if (!ext && code == 8'h1E) sel_index <= 1;
-                            if (!ext && code == 8'h26) sel_index <= 2;
+                            if (!ext && !typing && code == 8'h16) sel_index <= 0;
+                            if (!ext && !typing && code == 8'h1E) sel_index <= 1;
+                            if (!ext && !typing && code == 8'h26) sel_index <= 2;
                             if (code == 8'h6B) range_prev <= 1;   // with or without E0
                             if (code == 8'h74) range_next <= 1;
+                            // Of the E0 keys, only keypad Enter is used to type
+                            if (!ext || code == 8'h5A) key_press <= 1;
                         end
                         ext      <= 0;
                         release_ <= 0;

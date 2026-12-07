@@ -163,6 +163,37 @@ module top_tb(
     send_key(8'h16);
     check(dut.sel_index, 0, "key 1 -> back to SPY");
 
+    // Typed orders: B 1 2 0 Enter buys $120 of SPY. The 1 and 2 don't change
+    // the index, and neither does SW0 while typing.
+    send_key(8'h32);
+    check(dut.typing, 1, "B starts an order");
+    send_key(8'h16); send_key(8'hF0); send_key(8'h16);
+    send_key(8'h1E); send_key(8'h45);
+    check(dut.shown_dollars, 120, "typed $120");
+    check(dut.sel_index, 0, "digits keep SPY");
+    check(dut.kb_sel, 0, "digits don't reach the key selection");
+    sw[0] = 1;
+    repeat (CLK_FREQ / 50 + 10) @(negedge clk);
+    check(dut.sel_index, 0, "SW0 ignored while typing");
+    sw[0] = 0;
+    repeat (CLK_FREQ / 50 + 10) @(negedge clk);
+    send_key(8'h5A);
+    repeat (65) @(negedge clk);
+    check(dut.cash_cents, 958_000, "typed buy debits $120");
+    check(dut.position_cents_flat[63:0], 14_500, "SPY goes up by $120");
+    // S 1 2 0 Enter sells it back
+    send_key(8'h1B); send_key(8'h16); send_key(8'h1E); send_key(8'h45); send_key(8'h5A);
+    repeat (65) @(negedge clk);
+    check(dut.cash_cents, 970_000, "typed sell credits $120");
+    check(dut.position_cents_flat[63:0], 2500, "SPY back to $25");
+    // Esc: no order, and 2 picks QQQ again afterwards
+    send_key(8'h32); send_key(8'h16); send_key(8'h76); send_key(8'h5A);
+    repeat (65) @(negedge clk);
+    check(dut.cash_cents, 970_000, "Esc cancels the order");
+    send_key(8'h1E);
+    check(dut.sel_index, 1, "2 picks QQQ after Esc");
+    send_key(8'h16);
+
     // 5. Market closed at 17:00: new prices are ignored
     send_packet(8'h10, {8'd17, 8'd0, 8'd0, 8'd0});
     check(led[0], 0, "market closed LED");

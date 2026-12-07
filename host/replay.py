@@ -13,10 +13,10 @@ Usage:
     python3 host/replay.py 2025-06-12 --port /dev/cu.usbserial-XXXX1
     python3 host/replay.py 2025-06-12 --port COM4 --speed 10 --start 09:29:50
     python3 host/replay.py 2025-06-12 --dry-run --stop 09:30:03   # print, no board
+    python3 host/replay.py 2025-06-12 --port COM4 --leverage 4     # made-up 4x QQQ
 
 A date means host/data/<date>.csv; a path to a CSV also works.
-Needs pyserial to talk to the board (pip install pyserial).
---dry-run and --out do not need it.
+Needs Python 3.9 or newer. pyserial is included in host/lib.
 """
 
 import argparse
@@ -28,6 +28,10 @@ from pathlib import Path
 
 HOST_DIR = Path(__file__).resolve().parent
 DATA_DIR = HOST_DIR / "data"
+
+# pyserial comes with the project in host/lib, so nothing has to be installed
+for wheel in (HOST_DIR / "lib").glob("pyserial-*.whl"):
+    sys.path.append(str(wheel))
 
 START_BYTE = 0xA5
 TYPE_TIME = 0x10
@@ -86,6 +90,17 @@ def load_day(path: Path):
             t = datetime.combine(day, datetime.strptime(line[0], "%H:%M:%S").time())
             rows[t] = [int(x) for x in line[1:4]]
     return day, rows, names
+
+
+def leverage_prices(rows, index: int, factor: float):
+    """Turn one column into a made-up leveraged fund. It starts at the day's
+    first price and moves `factor` times as much: a 1% rise becomes 4% at 4x.
+    The price never goes below 1 cent."""
+    times = sorted(rows)
+    opening = rows[times[0]][index]
+    for t in times:
+        cents = rows[t][index]
+        rows[t][index] = max(1, round(opening + factor * (cents - opening)))
 
 
 def parse_hms(day: date, text: str) -> datetime:
@@ -169,6 +184,11 @@ def main():
     parser.add_argument("--start", help="start time HH:MM:SS (default: first row). "
                                         "Before 09:30:00, only the clock is sent")
     parser.add_argument("--stop", help="stop time HH:MM:SS (default: last row)")
+    parser.add_argument("--leverage", type=float, default=1.0,
+                        help="send a made-up leveraged fund in place of one index, "
+                             "for example 4 for 4x (default 1, no leverage)")
+    parser.add_argument("--ticker", default="QQQ", type=str.upper,
+                        help="which index --leverage changes (default QQQ)")
     parser.add_argument("--dry-run", action="store_true", help="print the packets, send nothing")
     parser.add_argument("--out", type=Path, help="write the bytes to a file, send nothing")
     parser.add_argument("--list-ports", action="store_true", help="list serial ports and exit")
@@ -186,6 +206,14 @@ def main():
                      f"(the UART cannot send faster)")
 
     day, rows, names = load_day(find_csv(args.day))
+    if args.leverage != 1:
+        if args.ticker not in names:
+            parser.error(f"--ticker must be one of {', '.join(names)}")
+        if args.leverage <= 0:
+            parser.error("--leverage must be more than 0")
+        index = names.index(args.ticker)
+        leverage_prices(rows, index, args.leverage)
+        names[index] = f"{names[index]} {args.leverage:g}x"
     first, last = min(rows), max(rows)
     start = parse_hms(day, args.start) if args.start else first
     stop = parse_hms(day, args.stop) if args.stop else last

@@ -1,6 +1,6 @@
 # EC311 FPGA Project
 
-> **Screen:** the VGA shows Rad's V11 dashboard design with live data: clock, market status, prices, the chart of the selected index, the paper-trading account, and holdings. See [CHANGES_V11.md](CHANGES_V11.md).
+> **Screen:** the VGA shows Rad's V11 dashboard design with live data: clock, market status, prices, the chart of the selected index with a 16-column moving average, the paper-trading account, and holdings. See [CHANGES_V11.md](CHANGES_V11.md).
 
 **Wall Street Trading Clock and Market Dashboard.** FPGA final project for EC 311 (Introduction to Digital Logic Design), Fall 2026.
 
@@ -35,6 +35,7 @@ CPU RESET and power cycling restore that balance and clear all positions.
 | Switches | Action |
 |---|---|
 | Keys 1 / 2 / 3, or SW1–0 | Select SPY, QQQ, or DIA for both the order and the chart (USB keyboard, or switches 00 / 01 / 10 or 11; whichever changed last wins) |
+| B or S, amount, Enter | Type a buy or sell order in whole dollars, up to $16,383 (Backspace deletes a digit, Esc cancels) |
 | SW11–2 | Set the whole-dollar order amount minus one. All off gives $1, all on gives $1,024 |
 | SW15 | Raise to buy |
 | ← / → keys, or BTNC | Chart time range: 1m, 5m, 30m, 1h, 5h, 1D (starts on 1D; BTNC steps right) |
@@ -127,12 +128,13 @@ Block diagram, packet format, and board controls: [docs/architecture.md](docs/ar
 | `packet_parser` | Turns bytes into price and time packets |
 | `price_store` | Latest price of each index; frozen while the market is closed |
 | `chart_history` | Each minute's close (whole day) and each second's price (last 34 minutes) for each index |
-| `chart_view` | Draws the price line of the selected index for the chosen time range, scaled to that window |
+| `chart_view` | Draws the price line of the selected index for the chosen time range, scaled to that window, and a 16-column moving average |
 | `udiv` | Divider (chart scale) |
 | `keyboard` | USB keyboard: keys 1 / 2 / 3 pick the index, ← / → the time range |
 | `trade_controls` | Debounced trading switches: stock, dollar amount, buy and sell |
+| `order_entry` | Typed orders: B or S, dollar amount, Enter |
 | `portfolio` | Paper-trading account: cash, shares, total value, order checks |
-| `v11_dashboard` | The screen (Rad's V11 design): picture background, large fonts, live clock, prices, account, and holdings |
+| `v11_dashboard` | The screen (Rad's V11 design): drawn boxes and lines, standard 5x7 text, live clock, prices, account, and holdings |
 | `bin_to_bcd` | Binary to decimal digits for the displays |
 | `seven_seg` | 7-segment display driver |
 | `vga_sync` | 640x480 VGA timing |

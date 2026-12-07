@@ -126,6 +126,8 @@ python3 host/replay.py 2025-06-12 --port /dev/cu.usbserial-XXXXXXXX1
 | `--start 09:29:50` | Start at this time. Before 09:30:00 only the clock is sent, so you can show the countdown and then the open. |
 | `--stop 10:00:00` | Stop at this time (default: the end of the day). |
 | `--speed 10` | Play 10 seconds of data each real second. The most is 411; the UART cannot send faster. |
+| `--leverage 4` | Send a made-up 4x QQQ in place of QQQ. It starts at QQQ's first price of the day and moves 4 times as much (QQQ up 1% = up 4%). The screen still says QQQ. |
+| `--ticker SPY` | Which index `--leverage` changes: SPY, QQQ, or DIA (default QQQ). |
 | `--dry-run` | Print the packets in hex instead of sending them. No board needed. |
 | `--out feed.bin` | Write the bytes to a file (for a simulation testbench). |
 

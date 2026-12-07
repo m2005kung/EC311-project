@@ -14,6 +14,9 @@
 #
 # Takes about 5 to 10 minutes. Every run starts a fresh project.
 
+# ---------- Use up to 8 processor threads (the Windows default is 2) ----------
+set_param general.maxThreads 8
+
 # ---------- Project and source files ----------
 source [file join [file dirname [info script]] create_project.tcl]
 
