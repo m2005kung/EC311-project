@@ -39,3 +39,6 @@ venv/
 host/data/*.csv
 host/data/*.part
 host/.env
+
+# Editor settings
+.vscode/
