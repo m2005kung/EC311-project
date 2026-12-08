@@ -36,6 +36,7 @@ How the Verilog modules connect. This version has the New York clock, the UART p
 | `uart_rx` | `src/uart_rx.v` | sequential | Receives bytes from the host (8N1, 115200 baud) |
 | `packet_parser` | `src/packet_parser.v` | sequential | Bytes to price and time packets; checks the checksum |
 | `price_store` | `src/price_store.v` | sequential | Latest price of each index; frozen while closed |
+| `day_change` | `src/day_change.v` | sequential | Saves each index's first price after the open; works out the change since then in cents and percent |
 | `chart_history` | `src/chart_history.v` | sequential | Block RAM: each minute's close for the day, and each second's price for the last 2048 seconds (a ring with tags), for each index |
 | `chart_view` | `src/chart_view.v` | sequential | Draws the price line for the chosen time range in the V11 chart area, scaled to that window, with a 16-column moving average; makes the five time labels |
 | `udiv` | `src/udiv.v` | sequential | Divider, one bit each clock (chart scale, orders, percent change) |
