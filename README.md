@@ -4,7 +4,7 @@ Caleb Stevens, Dylan Sharma, Lincoln Chan, Matthew Kung, Radomir Bryzgalov
 
 A real-time FPGA market terminal and paper-trading engine featuring live UART market data streaming, multi-timeframe price charting, and a custom 640x480 VGA dashboard rendered entirely in Verilog without a soft-core processor. The Nexys A7 ingests historical SPY, QQQ, and DIA price ticks from a Python host to track NYSE market hours, dynamically scale intraday charts, and execute fractional-share buy/sell orders via physical switches and a USB keyboard. Validated through automated Icarus Verilog testbenches and Vivado hardware synthesis, the system delivers low-latency visual telemetry alongside a live 7-segment market countdown.  
 
-Slides: [EC311_Project_Presentation.pdf](EC311_Project_Presentation.pdf)
+Slides: [EC311_Project_Presentation.pptx](EC311_Project_Presentation.pptx) (PDF copy: [EC311_Project_Presentation.pdf](EC311_Project_Presentation.pdf))
 
 ## Demo Video
 
@@ -37,7 +37,7 @@ To run the testbenches with Icarus Verilog: `make test` (all) or `make sim TB=cl
 ```
 .
 ├── README.md
-├── EC311_Project_Presentation.pdf
+├── EC311_Project_Presentation.pptx (and .pdf)
 ├── src/            all Verilog design code
 ├── testbenches/    all Verilog testbenches (<module>_tb.v)
 ├── constraints/    nexys_a7.xdc
