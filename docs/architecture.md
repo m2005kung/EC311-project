@@ -1,27 +1,29 @@
 # Architecture
 
-How the Verilog modules connect. This version has the New York clock, the UART price feed, the VGA display with a price chart, a USB keyboard to pick the chart, and paper trading with the switches.
+How the Verilog modules connect: the New York clock, the UART price feed, the VGA dashboard with a price chart and change since the open, and paper trading from the USB keyboard or the switches.
 
 ## Block Diagram
 
 ```
                  ┌──────────┐   ┌───────────────┐   ┌─────────────┐
- uart_rx_in ────►│ uart_rx  ├──►│ packet_parser ├──►│ price_store ├──── prices ─────┐
- (from host/)    └──────────┘   └──────┬────────┘   └──────▲──────┘                 │
-                                       │ time sync         │ freeze (closed)        │
-                                       ▼                   │                        │
-                 ┌──────────┐   ┌──────────┐   ┌───────────┴───┐                    │
-                 │ tick_gen ├──►│  clock   ├──►│ market_status ├─ state, countdown ─┤
-                 └──────────┘   └──────────┘   └───────────────┘                    │
-                                                                                    │
- keys 1/2/3 ──► keyboard ──┐                                                        │
- SW1-0 ────► trade_controls┴─► selected index ──┬──► chart_history ──► chart_view ──┤ price line
- SW11-2, SW15, SW12 ──► buy / sell / quantity ──┴──► portfolio ── account ──────────┤
-                                                                                    ▼
-             ┌──────────┐  x, y                                   ┌─────────────────────┐
-             │ vga_sync ├────────────────────────────────────────►│    v11_dashboard    │──► VGA pins
-             └──────────┘                                         │ (boxes + live text)  │   (price line on top)
-                                                                  └─────────────────────┘
+ uart_rx_in ────►│ uart_rx  ├──►│ packet_parser ├──►│ price_store ├─┬── prices ──────────────────┐
+ (from host/)    └──────────┘   └──────┬────────┘   └──────▲──────┘ │                            │
+                                       │ time sync         │        └─► day_change ── change ────┤
+                                       ▼                   │ freeze (closed)                     │
+                 ┌──────────┐   ┌──────────┐   ┌───────────┴───┐                                 │
+                 │ tick_gen ├──►│  clock   ├──►│ market_status ├──── state, countdown ───────────┤
+                 └──────────┘   └──────────┘   └───────────────┘                                 │
+                                                                                                 │
+ USB keyboard ──► keyboard ───┬─ keys 1/2/3 ─┐                                                   │
+ SW1-0 ─────► trade_controls ─┼──────────────┴─► selected index ─┬─► chart_history ─► chart_view ┤ price line
+ SW11-2, SW15, SW12 ──────────┤                                  │                               │
+                              └─► order_entry ─► buy / sell / $ ─┴─► portfolio ──── account ─────┤
+                                  (typed B/S, $, Enter;                                          │
+                                   switch orders pass through)                                   ▼
+             ┌──────────┐  x, y                                               ┌─────────────────────┐
+             │ vga_sync ├────────────────────────────────────────────────────►│    v11_dashboard    │──► VGA pins
+             └──────────┘                                                     │ (boxes + live text) │   (price line on top)
+                                                                              └─────────────────────┘
  clock / countdown ──► bin_to_bcd ──► seven_seg ──► 7-segment display
 ```
 
@@ -112,4 +114,5 @@ The board drops a packet with a bad checksum, turns on LED 4, and waits for the 
 |---|---|
 | LD0 | Market open |
 | LD2-LD1 | Market state (0 closed, 1 opens soon, 2 open, 3 closing) |
-| LD4 | Last packet had an error |
+| LD4 | Last packet had an error (off at the next good price) |
+| LD15-LD8 | Last keyboard code (to check what the keyboard sends) |
