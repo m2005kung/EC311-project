@@ -7,7 +7,7 @@ A real-time FPGA market terminal and paper-trading engine featuring live UART ma
 Slides: [EC311_Project_Presentation.pptx](EC311_Project_Presentation.pptx)
 ## Demo Video
 
-TBD: add the link before 12/9 midnight.
+Video: [EC311 Final Project Demo Video](https://youtu.be/OxPosGaUpOU)
 
 ## How to Run
 
