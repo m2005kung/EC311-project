@@ -85,3 +85,20 @@ Block diagram and UART packet format: [docs/architecture.md](docs/architecture.m
 | `vga_sync` | 640x480 VGA timing |
 
 The screen mockup is in [docs/design/](docs/design/). Folder and Verilog style rules: [CONTRIBUTING.md](CONTRIBUTING.md). No material from the course YouTube page was used.
+
+
+## AI Use:
+
+We mainly worked with Codex and Claude Code through our personal terminals. We provided access to our local files of the project and to our GitHub repo. AI would help with clean merging, matching modules, modifying individual code to align with the rest of the modules when we were working separately on our branches. 
+We had access to Chat-GPT Astra 6.2 (High), Claude Fable 5.2 and Claude Opus 5.5. Astra 6.2 High and Fable 5.2 were used for original code generation and complex tasks, and then for smaller changes later on we used Astra 6.0 or Opus 5.5. 
+
+We also used an AI note-taking tool to summarize team meetings, compare the code implementation with our understanding of it, and identify areas that required further development or modification.
+
+
+## Development Challenges and Lessons Learned
+During development, we came across several problems that required us to better understand how the FPGA works and make changes to the generated code.
+
+- We found that data packets sent from Python to the FPGA could get corrupted due to missing or incorrectly received bytes. To address this, we used a checksum to detect and discard corrupted packets.
+- We found that some multiplication operations were too complex to complete within one clock cycle. We separated these calculations into multiple stages to meet the timing requirements of the FPGA.
+- We realized that storing every second of price data for all three stocks would take up a large amount of FPGA memory. Instead, we stored data by the minute for the entire day and by the second for shorter time ranges.
+- We found that calculating chart positions while displaying them could cause timing issues. We used the time between visible VGA frames to perform these calculations before displaying the next frame.
